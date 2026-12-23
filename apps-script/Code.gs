@@ -137,10 +137,15 @@ const API = {
     editor_(u); const id = live_(load_(), r.id).id;
     return { ok: true, hist: tail_(TAB.fh, 5000).filter(function (q) { return String(q[1]) === id; }).slice(0, 100).map(function (q) { return { at: String(q[0]), what: String(q[3]), name: String(q[4]), n: String(q[5]), who: String(q[6]) }; }) };
   },
-  // เอาไฟล์เพิ่มเติมออกจากประชุม ไฟล์ยังอยู่ใน Drive
+  // เอาไฟล์ออกจากประชุม (fid ว่าง = ไฟล์หลัก) ไฟล์ยังอยู่ใน Drive  ถ้าเอาไฟล์หลักออก ไฟล์ถัดไปขึ้นมาเป็นไฟล์หลักแทน
   unfile: function (r, u) {
     admin_(u);
-    const o = lock_(function () { const D = load_(), x = live_(D, r.id), e = x.files.filter(function (q) { return q.id === String(r.fid || ''); })[0]; if (!e) throw err_('not_found', 'ไฟล์นี้ถูกเอาออกไปแล้ว ให้โหลดหน้าใหม่'); backup_('เอาไฟล์ออก ' + x.name); fileState_(D, e.row, F_OUT); bump_(); fileLog_(u, x, 'เอาออก', e.name, ''); log_(u, 'เอาไฟล์ออก', x.name + ' (' + e.name + ')'); return { x: x, name: e.name, on: D.cfg.ntf.file.on }; });
+    const o = lock_(function () {
+      const D = load_(), x = live_(D, r.id), fid = String(r.fid || ''), e = fid ? x.files.filter(function (q) { return q.id === fid; })[0] : x.main; if (!e || String(r.cur || '') !== e.id) throw err_('conflict', 'ไฟล์นี้ถูกเปลี่ยนหรือเอาออกไปแล้ว ให้โหลดหน้าใหม่');
+      const name = e.name || 'ไฟล์สรุปประชุม'; backup_('เอาไฟล์ออก ' + x.name); if (e.row) fileState_(D, e.row, F_OUT);
+      if (!fid) { const next = x.files[0]; if (next) fileState_(D, next.row, F_MAIN); x.link = next ? next.link : ''; x.by = who_(u); writeRec_(D, x, ['link']); }
+      bump_(); fileLog_(u, x, 'เอาออก', name, ''); log_(u, 'เอาไฟล์ออก', x.name + ' (' + name + ')'); return { x: x, name: name, on: D.cfg.ntf.file.on };
+    });
     if (o.on) tellAdmins_('fout', { x: o.x, name: o.name, who: u });
     return Object.assign({ ok: true, ver: ver_() }, view_(load_()));
   },
