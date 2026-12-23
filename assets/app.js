@@ -117,9 +117,9 @@ $('cancel').onclick=()=>$('dlg').close();$('dlg').onclose=()=>edit=null;$('dlg')
 async function quick(id,k){const x=s.recs.find(o=>o.id==id);if(!x)return;const r=await work(()=>call('save',{id,was:x,now:{...x,...(k=='sent'?{slide:OK,sent:today()}:{sum:'got',got:today()})}}));if(!r)return;if(r.conflict){await refresh();toast('มีคนแก้การประชุมนี้ไปแล้ว ตรวจข้อมูลล่าสุดแล้วกดอีกครั้ง');return}take(r);render();toast(k=='sent'?'ลงว่าส่งสไลด์แล้ววันนี้':'ลงว่าได้รับสรุปแล้ววันนี้')}
 // เปิดไฟล์สรุปผ่านระบบหลังบ้าน (ตรวจสิทธิ์ทุกครั้ง) ไม่ต้องมีสิทธิ์ใน Google Drive  แสดงเฉพาะ PDF และรูป ชนิดอื่นให้บันทึกลงเครื่อง
 // ใครอัปไฟล์ (ฉบับล่าสุดของแต่ละไฟล์) ไฟล์ที่ใส่ไว้ก่อนมีระบบอัปจะไม่มีชื่อ
-// วันที่ได้รับสรุป กับวันที่อัปโหลด มีชื่อกำกับเสมอ  ถ้าเป็นวันเดียวกันรวมเป็นบรรทัดเดียว  แต่ละไฟล์บอกเวลาและคนอัป
+// วันที่ได้รับสรุป กับวันที่อัปโหลด มีชื่อกำกับเสมอ  ถ้าเป็นวันเดียวกันรวมเป็นบรรทัดเดียว  แต่ละไฟล์บอกเวลาและคนอัป  ป้ายเขียว = เพิ่มไฟล์ ป้ายส้ม = แทนไฟล์เดิม
 const upBy=x=>{const sh=v=>`<b>${esc(v.replace(/^\S+\s/,''))}</b>`,got=x.sum=='got'?x.got?th(x.got):'-':'';let d0='',o='',one=false;
- const F=fileList(x).map((f,i)=>{if(!f.who)return'';const m=/^(.*?)\s(\d\d:\d\d)/.exec(f.at||''),d=m?m[1]:'';let h='';if(d&&d!=d0){if(!d0&&d==got)one=true;else h=`<small class="dl">วันที่อัปโหลด ${sh(d)}</small>`;d0=d}return h+`<small>ไฟล์ที่ ${i+1}${m?` เวลา ${m[2]} น.`:''}<br>โดย ${esc(f.who)}</small>`}).join('');
+ const F=fileList(x).map((f,i)=>{if(!f.who)return'';const m=/^(.*?)\s(\d\d:\d\d)/.exec(f.at||''),d=m?m[1]:'';let h='';if(d&&d!=d0){if(!d0&&d==got)one=true;else h=`<small class="dl">${f.n>1?'วันที่แทนไฟล์':'วันที่อัปโหลด'} ${sh(d)}</small>`;d0=d}const tg=f.n>1?`<span class="tag o">แทนไฟล์เดิม ฉบับที่ ${f.n}</span>`:i?'<span class="tag">เพิ่มไฟล์</span>':'';return `<div class="f1">${tg}${h}<small>ไฟล์ที่ ${i+1}${m?` เวลา ${m[2]} น.`:''}<br>โดย ${esc(f.who)}</small></div>`}).join('');
  if(got)o=`<small class="dl">${got=='-'?'ยังไม่ใส่วันที่ได้รับ':`วันที่ได้รับ${one?'และอัปโหลด':''} ${sh(got)}`}</small>`;return o+F?`<div class="by">${o}${F}</div>`:''};
 const nf=x=>(x.link?1:0)+(x.files||[]).length;
 async function openFile(id,fid,ver){if(working)return;const w=window.open('','_blank');if(w){w.document.title='กำลังเปิดไฟล์';w.document.body.style.cssText='font:18px sans-serif;padding:24px';w.document.body.textContent='กำลังเปิดไฟล์…'}
