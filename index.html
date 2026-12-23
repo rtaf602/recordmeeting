@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="assets/app.css?v=2">
+<link rel="stylesheet" href="assets/app.css?v=3">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="gd" gradientUnits="userSpaceOnUse" x1="8" y1="6" x2="56" y2="58"><stop stop-color="#eed6a3"/><stop offset=".55" stop-color="#bd9148"/><stop offset="1" stop-color="#eed6a3"/></linearGradient>
@@ -47,15 +47,25 @@
 
 
 <dialog id="fd" aria-labelledby="fdh"><h2 id="fdh"></h2><ul id="fdl"></ul>
-<form id="fdu"><label for="fdi" id="fdt"></label><input id="fdi" type="file" accept="application/pdf,image/png,image/jpeg"><div id="fdmb" hidden><label for="fdm">ชื่อไฟล์ (แก้ได้)</label><input id="fdm" maxlength="180" autocomplete="off"></div><p class="why" id="fdn"></p><p id="fde" role="alert"></p><div class="foot"><button class="btn" id="fdc" type="button" hidden>ไม่แทน</button><button class="btn solid" id="fds"></button></div></form>
-<div class="foot"><button class="btn" id="fdq" type="button">ปิด</button></div></dialog>
+<div id="fde0"><div id="fdc0"><p class="q" id="fdq0">ต้องการทำอะไร</p><div class="two" role="group" aria-labelledby="fdq0">
+<button class="ch add" type="button" id="fcA"><svg viewBox="0 0 190 78" aria-hidden="true" fill="none" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"><g stroke="var(--muted)"><path d="M34 10h26l14 14v44H34zM60 10v14h14M43 36h22M43 46h22M43 56h14"/></g><path d="M95 32v18M86 41h18" stroke="var(--c)" stroke-width="4"/><path d="M118 10h26l14 14v44h-40z" fill="var(--cb)" stroke="var(--c)"/><path d="M144 10v14h14M127 36h22M127 46h22M127 56h14" stroke="var(--c)"/></svg><b>เพิ่มไฟล์ใหม่</b><small>มีเอกสารอีกฉบับ<br>ไฟล์เดิมยังอยู่</small><em id="fnA"></em></button>
+<button class="ch rep" type="button" id="fcR"><svg viewBox="0 0 190 78" aria-hidden="true" fill="none" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"><g stroke="var(--muted)" stroke-dasharray="4 5"><path d="M34 10h26l14 14v44H34zM60 10v14h14"/></g><path d="M84 41h20M97 33l8 8-8 8" stroke="var(--c)" stroke-width="4"/><path d="M118 10h26l14 14v44h-40z" fill="var(--cb)" stroke="var(--c)"/><path d="M144 10v14h14M127 44l8 8 14-16" stroke="var(--c)"/></svg><b>แทนไฟล์เดิม</b><small>มีฉบับแก้ไขมาใหม่<br>ฉบับเก่ายังเก็บไว้</small><em id="fnR"></em></button></div></div>
+<form id="fdu" novalidate hidden><h3 id="fdt"></h3>
+<div id="fdw"><b id="fdwl">แทนไฟล์ไหน</b><div class="which" id="fdwh" role="radiogroup" aria-labelledby="fdwl"></div></div>
+<div class="rule" id="fdr"><b>หลักการตั้งชื่อไฟล์</b><div class="parts" id="fdp"></div><div>ตัวอย่างของประชุมนี้: <span id="fdx"></span></div></div>
+<div><label for="fdi">เลือกไฟล์ (PDF, JPG, PNG ไม่เกิน 20 MB)</label><input id="fdi" type="file" accept="application/pdf,image/png,image/jpeg"></div>
+<div id="fdmb"><label for="fdm">ชื่อไฟล์</label><input id="fdm" maxlength="180" autocomplete="off" placeholder="เลือกไฟล์ก่อน หรือพิมพ์ชื่อ"><div class="ckr"><span id="fdk" role="status"></span><button class="btn" type="button" id="fdn">ใช้ชื่อตามหลัก</button></div></div>
+<p class="why" id="fdg" hidden>เมื่ออัปแล้ว ระบบจะลงว่าได้รับสรุปแล้ววันนี้ให้เอง</p><p id="fde" role="alert"></p>
+<div class="foot"><button class="btn" id="fdc" type="button">ยกเลิก</button><button class="btn solid" id="fds"></button></div></form>
+<details id="fdhi"><summary>ประวัติไฟล์ของประชุมนี้</summary><ul id="fdhl"></ul></details></div>
+<div class="foot"><button class="btn" id="fdq" type="button">ปิดหน้าต่าง</button></div></dialog>
 <dialog id="ask" aria-labelledby="askh"><h2 id="askh"></h2><div id="askb"></div><div class="foot" id="askf"></div></dialog>
 <div id="busy" role="status" hidden>กำลังบันทึก…</div>
 <!-- ระบบ Login กลาง (repo eadmin) ห้ามถอด -->
 <script src="/eadmin/assets/config.js"></script>
 <script src="/eadmin/assets/app.js"></script>
 <script src="config.js?v=2"></script>
-<script src="assets/app.js?v=2"></script>
+<script src="assets/app.js?v=3"></script>
 <!-- แถบ OPS 602 ด้านบน (repo app) ห้ามถอด -->
 <script src="/app/back.js" defer></script>
 </body>
