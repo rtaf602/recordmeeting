@@ -41,9 +41,9 @@
 <fieldset class="fld"><legend>สรุปประชุม</legend><div class="pick" id="su"></div></fieldset>
 <fieldset class="fld" data-date="got"><legend>ได้รับสรุปประชุมเมื่อ</legend></fieldset>
 <fieldset class="fld"><legend>ผู้เข้าประชุม</legend><div class="men2" id="ppl"></div><p class="oth">คนอื่นนอกรายชื่อ (พิมพ์ชื่อเพื่อค้นใน LOGIN DATABASE)</p><div class="addp"><select id="newr" aria-label="ยศ"></select><input id="newp" placeholder="พิมพ์ชื่อ-สกุล" aria-label="ชื่อ-สกุล" autocomplete="off"><button class="btn" id="addp" type="button">เพิ่ม</button></div><div class="men2" id="hits" hidden></div></fieldset>
-<div class="fld"><label for="link">ลิงก์ไฟล์สรุปใน Google Drive</label><input id="link" inputmode="url" placeholder="https://drive.google.com/..." autocomplete="off"></div>
+<p class="why">ไฟล์สรุปประชุม ให้บันทึกก่อน แล้วกด "อัปไฟล์" หรือ "จัดการไฟล์" ในตาราง</p>
 <div class="fld"><label for="note">หมายเหตุ</label><textarea id="note" rows="2"></textarea></div>
-<p id="nodel" class="why" hidden>ลบการประชุม หรือลบและเปลี่ยนไฟล์ที่ใส่ไว้แล้ว ทำได้เฉพาะ Admin</p><p id="err" role="alert"></p><div class="foot"><button class="btn red" id="del" type="button">ลบ</button><button class="btn" id="cancel" type="button">ยกเลิก</button><button class="btn solid">บันทึก</button></div></form></dialog>
+<p id="nodel" class="why" hidden>ลบการประชุม ทำได้เฉพาะ Admin</p><p id="err" role="alert"></p><div class="foot"><button class="btn red" id="del" type="button">ลบ</button><button class="btn" id="cancel" type="button">ยกเลิก</button><button class="btn solid">บันทึก</button></div></form></dialog>
 
 
 <dialog id="fd" aria-labelledby="fdh"><h2 id="fdh"></h2><ul id="fdl"></ul>
@@ -65,7 +65,7 @@
 <script src="/eadmin/assets/config.js"></script>
 <script src="/eadmin/assets/app.js"></script>
 <script src="config.js?v=2"></script>
-<script src="assets/app.js?v=11"></script>
+<script src="assets/app.js?v=12"></script>
 <!-- แถบ OPS 602 ด้านบน (repo app) ห้ามถอด -->
 <script src="/app/back.js" defer></script>
 </body>
