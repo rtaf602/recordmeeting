@@ -124,9 +124,9 @@ const API = {
     log_(u, 'เปิดไฟล์', x.name + ' (' + f.getName() + ')');
     return { ok: true, name: f.getName(), mime: b.getContentType(), data: Utilities.base64Encode(b.getBytes()) };
   },
-  // อัปไฟล์: เพิ่ม (Editor ขึ้นไป) หรือแทนไฟล์เดิม (Admin) fid ว่าง = ไฟล์หลัก
+  // อัปไฟล์ (Editor ขึ้นไป): เพิ่ม หรือแทนไฟล์เดิม fid ว่าง = ไฟล์หลัก
   upload: function (r, u) {
-    editor_(u); const rep = r.mode === 'replace'; if (rep) admin_(u); upload_(r, u, rep);
+    editor_(u); upload_(r, u, r.mode === 'replace');
     return Object.assign({ ok: true, ver: ver_() }, view_(load_()));
   },
   // เอาไฟล์เพิ่มเติมออกจากประชุม ไฟล์ยังอยู่ใน Drive
@@ -170,14 +170,14 @@ function upload_(r, u, rep) {
   const k = kind_(bytes); need_(k, 'รับเฉพาะไฟล์ PDF และรูป (JPG, PNG)');
   const D0 = load_(), x0 = live_(D0, r.id), dir = groupFolder_(D0.cfg.groups.filter(function (g) { return g.id === x0.g; })[0]);
   lock_(function () { const t = today_(), q = JSON.parse(prop_('UPLOADS') || '{}'), n = q.d === t ? q.n : 0; if (n >= UP_DAY) throw err_('too_many', 'วันนี้อัปครบ ' + UP_DAY + ' ไฟล์แล้ว ลองใหม่พรุ่งนี้'); setProp_('UPLOADS', JSON.stringify({ d: t, n: n + 1 })); });
-  const clean = function (s) { return String(s).replace(/\//g, '.').replace(/[\\:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim(); }, stem = clean(String(r.name || '').replace(/\.[^.]*$/, '')).slice(0, 80), day = when_(x0);
+  // ชื่อไฟล์ตามที่คนอัปใส่ ตัดเฉพาะอักขระควบคุม และเติมนามสกุลให้ตรงกับชนิดไฟล์ถ้าไม่มี
+  let name = String(r.name || '').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180) || 'ไฟล์ประชุม';
+  if (!(k[1] === '.jpg' ? /\.jpe?g$/i : new RegExp('\\' + k[1] + '$', 'i')).test(name)) name += k[1];
   let made = null;
   try {
     lock_(function () {
       const D = load_(), x = live_(D, r.id), fid = String(r.fid || ''), old = fid ? x.files.filter(function (q) { return q.id === fid; })[0] : null, main = rep ? !fid : !x.link;
       if (fid && !old) throw err_('conflict', 'ไฟล์นี้ถูกเปลี่ยนหรือเอาออกไปแล้ว ให้โหลดหน้าใหม่'); if (rep && main && String(r.was || '') !== x.link) throw err_('conflict', 'มีคนเปลี่ยนไฟล์นี้ไปแล้ว ให้โหลดหน้าใหม่'); need_(!(rep && main && !x.link), 'ประชุมนี้ยังไม่มีไฟล์ให้แทน');
-      const base = be2_(day) + day.slice(5, 7) + day.slice(8) + ' ' + clean(x.name) + (main || !stem ? '' : ' - ' + stem); let name = base + k[1];
-      if (dir.getFilesByName(name).hasNext()) name = base + ' (' + stamp_() + ')' + k[1]; if (dir.getFilesByName(name).hasNext()) name = base + ' (' + stamp_() + ' ' + Utilities.getUuid().slice(0, 4) + ')' + k[1];
       backup_((rep ? 'แทนไฟล์ ' : 'เพิ่มไฟล์ ') + x.name);
       made = dir.createFile(Utilities.newBlob(bytes, k[0], name)); const link = 'https://drive.google.com/file/d/' + made.getId() + '/view';
       if (!D.ss.getSheetByName(TAB.files)) makeTab_(D.ss, TAB.files, HEAD.files);
@@ -444,7 +444,7 @@ function mirror_() {
   let n = 0;
   JSON.parse(prop_('MIRROR') || '[]').forEach(function (m) {
     const to = DriveApp.getFolderById(m.to), have = {}, names = {}, a = to.getFiles(), b = DriveApp.getFolderById(m.from).getFiles();
-    while (a.hasNext()) { const f = a.next(); names[f.getName()] = 1; if (f.getSize() > 0) have[f.getName() + '|' + f.getSize()] = 1; have[f.getDescription() || ''] = 1; }
+    while (a.hasNext()) { const f = a.next(); names[f.getName()] = 1; const d = f.getDescription() || ''; if (f.getSize() > 0 && d.indexOf('recordmeeting:') !== 0) have[f.getName() + '|' + f.getSize()] = 1; have[d] = 1; }
     while (b.hasNext() && n < 20) {
       const f = b.next(); if (f.getMimeType() === 'application/vnd.google-apps.shortcut') continue; const key = 'recordmeeting:' + f.getId() + '|' + f.getLastUpdated().getTime(); if (have[key] || (f.getSize() > 0 && have[f.getName() + '|' + f.getSize()])) continue;
       const name = names[f.getName()] ? f.getName().replace(/(\.[^.]+)?$/, ' (' + stamp_() + ')$1') : f.getName(); f.makeCopy(name, to).setDescription(key); names[name] = 1; n++;
