@@ -141,10 +141,10 @@ const API = {
   unfile: function (r, u) {
     admin_(u);
     const o = lock_(function () {
-      const D = load_(), x = live_(D, r.id), fid = String(r.fid || ''), e = fid ? x.files.filter(function (q) { return q.id === fid; })[0] : x.main; if (!e || String(r.cur || '') !== e.id) throw err_('conflict', 'ไฟล์นี้ถูกเปลี่ยนหรือเอาออกไปแล้ว ให้โหลดหน้าใหม่');
+      trySync_(String(r.id || '')); const D = load_(), x = live_(D, r.id), fid = String(r.fid || ''), e = fid ? x.files.filter(function (q) { return q.id === fid; })[0] : x.main; if (!e || String(r.cur || '') !== e.id) throw err_('conflict', 'ไฟล์นี้ถูกเปลี่ยนหรือเอาออกไปแล้ว ให้โหลดหน้าใหม่');
       const name = e.name || 'ไฟล์สรุปประชุม'; backup_('เอาไฟล์ออก ' + x.name); if (e.row) fileState_(D, e.row, F_OUT);
       if (!fid) { const next = x.files[0]; if (next) fileState_(D, next.row, F_MAIN); x.link = next ? next.link : ''; x.by = who_(u); writeRec_(D, x, ['link']); }
-      bump_(); fileLog_(u, x, 'เอาออก', name, ''); log_(u, 'เอาไฟล์ออก', x.name + ' (' + name + ')'); return { x: x, name: name, on: D.cfg.ntf.file.on };
+      dropCells_(D, x); trySync_(x.id); bump_(); fileLog_(u, x, 'เอาออก', name, ''); log_(u, 'เอาไฟล์ออก', x.name + ' (' + name + ')'); return { x: x, name: name, on: D.cfg.ntf.file.on };
     });
     if (o.on) tellAdmins_('fout', { x: o.x, name: o.name, who: u });
     return Object.assign({ ok: true, ver: ver_() }, view_(load_()));
@@ -220,7 +220,7 @@ function upload_(r, u, rep) {
         got = main && x.sum !== 'got' && x.res !== CANCEL && when_(x) <= today_();
         if (main) { x.link = link; x.by = me; if (got) { x.sum = 'got'; x.got = today_(); } writeRec_(D, x, got ? ['link', 'sum', 'got'] : ['link']); }
       }
-      made = null;
+      made = null; trySync_(x.id);
       if (!got && D.cfg.ntf.file.on) queue_(x.id, { name: name, rep: rep ? 1 : 0, who: me, at: Date.now() });
       out = { rec: x, cfg: D.cfg, got: got };
       bump_(); fileLog_(u, x, rep ? 'แทนไฟล์' : 'เพิ่มไฟล์', name, rep ? e.vers.length + 2 : 1); log_(u, rep ? 'แทนไฟล์' : 'เพิ่มไฟล์', x.name + ' (' + name + ')');
@@ -302,7 +302,7 @@ function book_() { const id = prop_('SHEET_ID'); if (!id) throw err_('not_ready'
 function ver_() { return Number(prop_('VER') || 1); }
 function bump_() { setProp_('VER', ver_() + 1); }
 function head_(v) { return String(v || '').split('\n')[0].replace(/\s+/g, ''); }
-function cols_(row) { const c = {}; Object.keys(COLS).forEach(function (k) { const names = COLS[k].map(head_); for (let i = 0; i < row.length; i++) if (names.indexOf(head_(row[i])) >= 0) { c[k] = i; break; } }); return c; }
+function cols_(row) { const c = {}; Object.keys(COLS).forEach(function (k) { const names = COLS[k].map(head_); for (let i = 0; i < row.length; i++) if (names.indexOf(head_(row[i])) >= 0) { c[k] = i; break; } }); c.files = []; row.forEach(function (h, i) { const m = /^ไฟล์ที่(\d+)$/.exec(head_(h)); if (m && +m[1] > 0) c.files[+m[1] - 1] = i; }); if (Array.from(c.files).some(function (i) { return i === undefined; })) c.files = []; return c; }
 function readCfg_(ss) {
   const sh = ss.getSheetByName(TAB.cfg), row = sh && sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().filter(function (r) { return r[0] === 'cfg'; })[0] : null;
   if (!row) throw err_('not_ready', 'ไม่พบการตั้งค่าในแท็บ "' + TAB.cfg + '" ให้ Run setup');
@@ -322,18 +322,19 @@ function load_() {
     const rng = sh.getDataRange(), v = rng.getValues(), c = cols_(v[0] || []);
     const miss = NEED.concat(SYS, g.sl ? SLIDE : []).filter(function (k) { return c[k] === undefined; });
     if (miss.length) throw err_('sheet_broken', 'แท็บ "' + g.id + '" ไม่มีหัวตาราง: ' + miss.map(function (k) { return COLS[k][0]; }).join(', ') + ' ให้แจ้ง Admin');
-    const links = v.length > 1 ? sh.getRange(1, c.name + 1, v.length, 1).getRichTextValues() : [];
+    const links = v.length > 1 ? sh.getRange(1, c.name + 1, v.length, 1).getRichTextValues() : [], F = c.files, f0 = Math.min.apply(null, F), rich = v.length > 1 && F.length ? sh.getRange(1, f0 + 1, v.length, Math.max.apply(null, F) - f0 + 1).getRichTextValues() : [];
+    const urlAt = function (i, k) { const q = rich[i] && rich[i][F[k] - f0], t = String(v[i][F[k]] || '').trim(); return (q && q.getLinkUrl()) || (/^https:\/\/\S+$/.test(t) ? t : ''); };
     D.tabs[g.id] = { sh: sh, c: c, n: v.length };
     for (let i = 1; i < v.length; i++) {
       const r = v[i], name = String(r[c.name] || '').trim(); if (!name) continue;
       const get = function (k) { return c[k] === undefined ? '' : r[c[k]]; }, id = String(get('id') || ''), sl = String(get('slide') || '').trim();
       const x = { id: id, g: g.id, name: name, date: readDate_(get('date')), time: readTime_(get('time')), place: String(get('place') || '').trim(), res: String(get('res') || '').trim() || WAIT,
         due: g.sl ? readDate_(get('due')) : '', slide: g.sl ? (sl === OK ? OK : 'wait') : '', sent: g.sl ? readDate_(get('sent')) : '', sum: /^ได้รับ/.test(String(get('sum')).trim()) ? 'got' : 'wait', got: readDate_(get('got')),
-        ppl: people_(get('ppl')), note: String(get('note') || '').trim(), link: (links[i] && links[i][0] && links[i][0].getLinkUrl()) || '',
+        ppl: people_(get('ppl')), note: String(get('note') || '').trim(), link: (F.length && urlAt(i, 0)) || (links[i] && links[i][0] && links[i][0].getLinkUrl()) || '', cells: F.map(function (q, k) { return { url: urlAt(i, k), text: String(r[q] || '') }; }), nameLink: !!(links[i] && links[i][0] && links[i][0].getLinkUrl()),
         touch: Number(get('touch')) || 0, by: String(get('by') || ''), auto: Number(get('auto')) || 0, del: Number(get('del')) || 0, row: i + 1, movedCell: readDate_(get('moved')) };
       x.moves = (mv[id] || []).map(function (m) { return { to: m.to, time: m.time, why: m.why, who: m.who, at: m.at, due0: m.due0, due1: m.due1 }; }); x.t0 = mv[id] ? mv[id][0].t0 : '';
       const own = fl[id] || [], cur = function (st) { return own.filter(function (q) { return q.st === st; }); }, vers = function (fid) { return cur(F_OLD).filter(function (q) { return q.id === fid; }); };      // vers: ฉบับเก่า เรียงจากฉบับที่ 1
-      x.main = cur(F_MAIN).filter(function (q) { return x.link.indexOf(q.id) >= 0; })[0] || null; if (x.main) x.main.vers = vers(x.main.id); else if (x.link) { const m = /[-\w]{25,}/.exec(x.link); x.main = { id: m ? m[0] : '', name: '', link: x.link, who: '', at: '', row: 0, vers: m ? vers(m[0]) : [] }; }
+      x.main = cur(F_MAIN).filter(function (q) { return x.link.indexOf(q.id) >= 0; })[0] || null; if (x.main) x.main.vers = vers(x.main.id); else if (x.link) { const m = /[-\w]{25,}/.exec(x.link); const nm = x.cells.length && x.cells[0].url === x.link ? x.cells[0].text : ''; x.main = { id: m ? m[0] : '', name: nm === 'เปิดไฟล์' || /^https:/.test(nm) ? '' : nm, link: x.link, who: '', at: '', row: 0, vers: m ? vers(m[0]) : [] }; }
       x.files = cur(F_MORE).filter(function (q) { return !x.main || q.id !== x.main.id; }); x.files.forEach(function (q) { q.vers = vers(q.id); });
       D.recs.push(x);
     }
@@ -341,7 +342,7 @@ function load_() {
   return D;
 }
 function pubFile_(q) { return { id: q.id, name: q.name, who: q.who, at: q.at, n: q.vers.length + 1, old: q.vers.map(function (v, i) { return { n: i + 1, who: v.who, at: v.at }; }).reverse() }; }
-function pub_(x) { const o = Object.assign({}, x); delete o.row; delete o.movedCell; o.main = x.main ? pubFile_(x.main) : null; o.files = x.files.map(pubFile_); return o; }
+function pub_(x) { const o = Object.assign({}, x); delete o.row; delete o.movedCell; delete o.cells; delete o.nameLink; o.main = x.main ? pubFile_(x.main) : null; o.files = x.files.map(pubFile_); return o; }
 // ฉบับเก่าของไฟล์ส่งให้เฉพาะ Editor ขึ้นไป (คำสั่งอื่นที่เรียกโดยไม่ส่ง u ผ่าน editor_ หรือ admin_ มาแล้ว)
 function view_(D, u) { const see = !u || u.role === 'Admin' || u.role === 'Editor'; return { recs: D.recs.filter(function (x) { return !x.del && x.id && x.date; }).map(function (x) { const o = pub_(x); if (!see) { if (o.main) o.main.old = []; o.files.forEach(function (f) { f.old = []; }); } return o; }), cfg: D.cfg }; }
 
@@ -356,7 +357,7 @@ function core_(k, v) { return k === 'moves' ? (v || []).map(function (m) { retur
 function changed_(a, b) { return KEYS.filter(function (k) { return !eq_(core_(k, a[k]), core_(k, b[k])); }); }
 function writeRec_(D, x, keys) {
   const T = D.tabs[x.g], c = T.c, cell = function (k) { return T.sh.getRange(x.row, c[k] + 1); }, on = function (k) { return keys.indexOf(k) >= 0 && c[k] !== undefined; };
-  if (on('name') || keys.indexOf('link') >= 0) { const e = cell('name'), b = SpreadsheetApp.newRichTextValue().setText(x.name); if (x.link) b.setLinkUrl(x.link); e.setRichTextValue(b.build()); }
+  if (on('name') || keys.indexOf('link') >= 0) { const F = c.files.length, b = SpreadsheetApp.newRichTextValue().setText(x.name); if (x.link && !F) b.setLinkUrl(x.link); cell('name').setRichTextValue(b.build()); if (F) putLink_(T.sh.getRange(x.row, c.files[0] + 1), x.link ? { url: x.link, text: (x.main && x.link.indexOf(x.main.id) >= 0 && x.main.name) || 'เปิดไฟล์' } : null); }
   if (on('date')) setDate_(cell('date'), x.date);
   if (on('time')) setText_(cell('time'), x.time ? x.time + ' น.' : '');
   if (on('place')) setText_(cell('place'), x.place);
@@ -371,6 +372,38 @@ function writeRec_(D, x, keys) {
   if (on('note')) setText_(cell('note'), x.note);
   SYS.forEach(function (k) { setText_(cell(k), x[k] || ''); });
 }
+/* ช่อง "ไฟล์ที่ 1..n" ในชีต: ช่องที่ 1 คือไฟล์หลัก ช่องถัดไปคือไฟล์เพิ่มเติมจากแท็บ "ไฟล์ประชุม"  คนวางลิงก์ในช่องว่างเองได้ ระบบรับเข้ารายการให้ */
+const FILE_COLS = 5;
+function putLink_(cell, f) { if (!f) { cell.setValue(''); return; } cell.setRichTextValue(SpreadsheetApp.newRichTextValue().setText(f.text).setLinkUrl(f.url).build()); }
+// ล้างช่องไฟล์ก่อนเขียนใหม่ ไม่อย่างนั้นไฟล์ที่เพิ่งเอาออกจะถูกนับเป็นลิงก์ที่คนวางเอง
+function dropCells_(D, x) { const T = D.tabs[x.g]; T.c.files.slice(1).forEach(function (i) { T.sh.getRange(x.row, i + 1).setValue(''); }); }
+function addFileCols_(T, n) {
+  const have = T.c.files.length; if (have >= n) return; const at = have ? T.c.files[have - 1] : T.c.note; T.sh.insertColumnsAfter(at + 1, n - have);
+  for (let i = have; i < n; i++) T.sh.getRange(1, at + 2 + i - have).setValue('ไฟล์ที่ ' + (i + 1) + '\n(กดเพื่อเปิด)');
+  T.sh.setColumnWidths(at + 2, n - have, 170); if (!have) T.sh.getRange(1, T.c.name + 1).setValue(COLS.name[0]);
+}
+function fileName_(link) { const m = /[-\w]{25,}/.exec(link); try { return DriveApp.getFileById(m[0]).getName(); } catch (e) { return 'เปิดไฟล์'; } }
+// ให้ช่องไฟล์ในชีตตรงกับรายการไฟล์ ids ว่าง = ทุกประชุม  คืนจำนวนที่แก้
+function syncFiles_(ids) {
+  let D = load_(), n = 0; const want = function (x) { return !x.del && x.id && (!ids || ids.indexOf(x.id) >= 0); };
+  D.recs.filter(want).forEach(function (x) {
+    const known = x.files.map(function (f) { return f.id; }).concat(x.main ? [x.main.id] : []);
+    x.cells.slice(1).forEach(function (q) { const m = /[-\w]{25,}/.exec(q.url); if (!m || known.indexOf(m[0]) >= 0) return; known.push(m[0]); if (!D.ss.getSheetByName(TAB.files)) makeTab_(D.ss, TAB.files, HEAD.files);
+      let name = q.text; if (!name || /^https:/.test(name)) name = fileName_(q.url);
+      append_(TAB.files, HEAD.files, [x.id, x.name, name, q.url, x.link ? F_MORE : F_MAIN, 'ใส่ในชีต', at_(Date.now()), '']); fileLog_({ rank: '', name: 'ใส่ในชีต' }, x, 'ใส่ลิงก์', name, ''); if (!x.link) { x.link = q.url; putLink_(D.tabs[x.g].sh.getRange(x.row, D.tabs[x.g].c.files[0] + 1), { url: q.url, text: name }); } n++; });
+  });
+  if (n) { SpreadsheetApp.flush(); D = load_(); }
+  let grew = false; Object.keys(D.tabs).forEach(function (g) { const T = D.tabs[g], most = D.recs.reduce(function (m, x) { return x.g === g && !x.del ? Math.max(m, (x.link ? 1 : 0) + x.files.length) : m; }, FILE_COLS); if (T.c.files.length < most) { addFileCols_(T, most); grew = true; } });
+  if (grew) { n++; SpreadsheetApp.flush(); D = load_(); }
+  D.recs.filter(want).forEach(function (x) {
+    const T = D.tabs[x.g], L = (x.link ? [{ url: x.link, text: (x.main && x.main.name) || fileName_(x.link) }] : []).concat(x.files.map(function (f) { return { url: f.link, text: f.name || fileName_(f.link) }; }));
+    x.cells.forEach(function (q, k) { const f = L[k]; if (f ? q.url === f.url && q.text === f.text : !q.url && !q.text) return; putLink_(T.sh.getRange(x.row, T.c.files[k] + 1), f); n++; });
+    if (x.nameLink) { T.sh.getRange(x.row, T.c.name + 1).setRichTextValue(SpreadsheetApp.newRichTextValue().setText(x.name).setLinkUrl(null).build()); n++; }
+  });
+  SpreadsheetApp.flush(); return n;
+}
+// ช่องในชีตเป็นแค่ตัวช่วยเปิดไฟล์: ถ้าเขียนไม่สำเร็จ งานหลักยังสำเร็จ และรอบทุก 15 นาทีจะเขียนให้ใหม่
+function trySync_(id) { try { SpreadsheetApp.flush(); syncFiles_([id]); } catch (e) { trouble_('เขียนช่องไฟล์ในชีตไม่สำเร็จ', e); } }
 function newRow_(D, g) {
   const T = D.tabs[g], sh = T.sh, names = sh.getRange(1, T.c.name + 1, T.n, 1).getValues(); let last = 1;
   names.forEach(function (r, i) { if (String(r[0]).trim()) last = i + 1; });
@@ -423,6 +456,7 @@ function save_(r, u) {
   if (cur && cur.g === x.g) x.row = cur.row; else { if (cur) { D.tabs[cur.g].sh.deleteRow(cur.row); } x.row = newRow_(D, x.g); keys = KEYS.slice(); }
   writeRec_(D, x, keys);
   if (ch.indexOf('moves') >= 0 || (cur && x.moves.length && (ch.indexOf('name') >= 0 || ch.indexOf('date') >= 0 || ch.indexOf('g') >= 0))) writeMoves_(D, x);
+  if (ch.indexOf('link') >= 0 || ch.indexOf('g') >= 0) trySync_(x.id);
   if ((cur ? cur.link : '') !== x.link) fileLog_(u, x, !x.link ? 'เอาลิงก์ออก' : cur && cur.link ? 'เปลี่ยนลิงก์' : 'ใส่ลิงก์', x.link || (cur && cur.main && cur.main.name) || (cur ? cur.link : ''), '');
   bump_(); log_(u, moved ? 'เลื่อน' : cur ? 'แก้ไข' : 'เพิ่ม', x.name + (cur ? ' (' + ch.map(function (k) { return k === 'moves' ? 'การเลื่อน' : k === 'g' ? 'กลุ่ม' : k === 'link' ? 'ไฟล์' : COLS[k][0]; }).join(', ') + ')' : ''));
   const ev = moved || (cur && ((cur.time && ch.indexOf('time') >= 0) || (cur.place && ch.indexOf('place') >= 0))) ? 'move' : cur && x.sum === 'got' && cur.sum !== 'got' ? 'got' : '';
@@ -514,7 +548,7 @@ function onSheetEdit() { bump_(); }                                             
 function tick() {
   try { mirror_(); } catch (e) { trouble_('สำรองไฟล์สรุปประชุมไม่สำเร็จ', e); }
   try {
-    lock_(function () { const D = load_(); if (tidy_(D) + autoDone_(D)) bump_(); });
+    lock_(function () { let D = load_(); const old = Object.keys(D.tabs).some(function (g) { return !D.tabs[g].c.files.length; }); if (old) backup_('เพิ่มช่องไฟล์ในชีต'); let n = tidy_(D); SpreadsheetApp.flush(); n += syncFiles_(); D = load_(); if (n + autoDone_(D)) bump_(); });
     fileMails_(); years_(); reminders_(load_());
     const d = today_(); if (prop_('DAILY') !== d && Number(Utilities.formatDate(new Date(), CFG.TZ, 'H')) >= 1) { copy_(stamp_() + ' สำเนารายวัน', MARK.daily, CFG.DAILY); setProp_('DAILY', d); }
   } catch (e) { trouble_(e && e.code === 'sheet_broken' ? 'หัวตารางในชีตไม่ครบ' : 'งานอัตโนมัติทำไม่สำเร็จ', e); }
@@ -638,7 +672,7 @@ function setup() {
   cfg.groups.forEach(function (g) { sysCols_(ss.getSheetByName(g.id)); }); SpreadsheetApp.flush();
   ScriptApp.getProjectTriggers().forEach(function (t) { if (['tick', 'onSheetEdit'].indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('tick').timeBased().everyMinutes(15).create(); ScriptApp.newTrigger('onSheetEdit').forSpreadsheet(ss).onEdit().create();
-  lock_(function () { const D = load_(); tidy_(D); bump_(); }); years_();
+  lock_(function () { const D = load_(); tidy_(D); SpreadsheetApp.flush(); syncFiles_(); bump_(); }); years_();
   const D = load_(), bad = D.recs.filter(function (x) { return !x.date; }); let mail = 'ยังไม่ได้ใส่ mailKey';
   if (prop_('MAIL_KEY')) { try { mail = 'Admin ที่มีอีเมล ' + book2_([]).admins.length + ' คน'; } catch (e) { mail = e.message; } } MailApp.getRemainingDailyQuota();
   Logger.log('ตั้งค่าเสร็จแล้ว: ' + D.recs.length + ' ประชุม ใน ' + cfg.groups.length + ' กลุ่ม / อีเมล: ' + mail + (bad.length ? ' / อ่านวันที่ไม่ได้: ' + bad.map(function (x) { return x.name; }).join(', ') : ''));
