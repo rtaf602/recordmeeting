@@ -1,0 +1,70 @@
+# ทดสอบหน้าเว็บจริงบนเบราว์เซอร์:  EADMIN_DIR=../eadmin APP_DIR=../app python3 test/browser.py [โฟลเดอร์เก็บภาพ]
+import atexit,json,os,subprocess,sys
+from playwright.sync_api import sync_playwright
+H=os.path.dirname(os.path.abspath(__file__));SH=sys.argv[1] if len(sys.argv)>1 else ''
+srv=subprocess.Popen(['node',os.path.join(H,'serve.mjs')],stdout=subprocess.PIPE,text=True);atexit.register(srv.kill);I=json.loads(srv.stdout.readline());O=I['origin'];U=O+'/recordmeeting/'
+bad=[];n=0
+def ok(c,m,x=''):
+    global n;n+=1
+    if not c: bad.append(m);print('ไม่ผ่าน:',m,x)
+with sync_playwright() as p:
+    b=p.chromium.launch();errs=[]
+    def ctx(who,w=1280,h=900):
+        c=b.new_context(viewport={'width':w,'height':h},locale='th-TH',timezone_id='Asia/Bangkok',accept_downloads=True)
+        c.route('**/fonts.g*/**',lambda r:r.abort());cdn={'exceljs':os.environ.get('EXCELJS'),'pdfmake':os.environ.get('PDFMAKE')}
+        c.route('**/cdn.jsdelivr.net/**',lambda r:next((r.fulfill(path=v,content_type='text/javascript') for k,v in cdn.items() if k in r.request.url and v),None) or None)
+        pg=c.new_page();pg.set_default_timeout(9000);pg.on('pageerror',lambda e:errs.append(who+': '+str(e)));pg.on('console',lambda m:errs.append(who+': '+m.text) if m.type=='error' and 'ERR_FAILED' not in m.text and '404' not in m.text else None)
+        if who in I['sessions']:
+            c.add_init_script('')
+        return c,pg
+    def signin(pg,who):
+        pg.goto(O+'/app/');key=pg.evaluate("()=>window.App?Object.getOwnPropertyNames(App).join():''")
+        pg.evaluate("s=>App.signIn({session:s.token,expiresAt:s.exp,user:s.user})",I['sessions'][who]) if pg.evaluate("()=>!!window.App") else None
+        return key
+    def hub(pg): pg.goto(U,referer=O+'/app/');pg.wait_for_selector('#mainv table',timeout=15000)
+    def T(js): 
+        import urllib.request
+        return json.loads(urllib.request.urlopen(urllib.request.Request(O+'/test',data=js.encode())).read())
+    def toast(pg,t): 
+        try: pg.wait_for_function("t=>!document.getElementById('toast').hidden&&document.getElementById('toast').textContent.includes(t)",arg=t,timeout=9000);pg.evaluate("()=>{document.getElementById('toast').hidden=true}");return True
+        except Exception: print('  toast:',pg.inner_text('#toast') if pg.is_visible('#toast') else '-','err:',pg.text_content('#err'));return False
+    def date(pg,k,off):
+        y,m,d=T(f'return T.plus({off})').split('-');pg.select_option(f'#{k}-d',str(int(d)));pg.select_option(f'#{k}-m',str(int(m)));pg.select_option(f'#{k}-y',str(int(y)))
+    # ทางเข้า
+    c,pg=ctx('x');pg.goto(U);pg.wait_for_url(lambda u:'/recordmeeting/' not in u.split('?')[0],timeout=9000);ok('/recordmeeting/' not in pg.url.split('?')[0],'ลิงก์ตรงถูกพาไปหน้ารวม');c.close()
+    c,pg=ctx('chan_t');signin(pg,'chan_t');pg.goto(U);ok('ต้องเข้าผ่าน' in pg.inner_text('#lock'),'ล็อกอินแล้วแต่เปิดลิงก์ตรง ยังถูกพาไปหน้ารวม');pg.wait_for_url('**/app/**',timeout=9000)
+    hub(pg);ok(pg.locator('#list tbody tr').count()==3,'รายการครบ');ok('Admin' in pg.inner_text('#who') and 'ชาญ' in pg.inner_text('#who'),'ชื่อและ Role');ok(pg.is_visible('#gear') and pg.is_visible('#add'),'ปุ่ม Admin')
+    pg.wait_for_selector('#ops602-back',state='attached');ok(True,'แถบ OPS 602');pg.reload();pg.wait_for_selector('#mainv table');ok(True,'รีเฟรชแล้วยังอยู่')
+    if SH: pg.screenshot(path=SH+'/main.png',full_page=True)
+    # เพิ่ม
+    pg.click('#add');pg.fill('#name','ประชุม ทดสอบ ครั้งที่ 9/70');date(pg,'date',30);pg.select_option('#t-h','09');pg.select_option('#pl','*');pg.fill('#plx','ห้องทดสอบ');pg.click('#ppl .man >> nth=0');pg.fill('#newp','ประเสริฐ');pg.wait_for_selector('#hits .man',timeout=5000);ok('พ.อ.อ.' in pg.inner_text('#hits'),'ค้นชื่อจาก LOGIN DATABASE ได้ยศ');pg.click('#hits .man');pg.click('#f .solid');ok(toast(pg,'บันทึกแล้ว'),'เพิ่ม')
+    ok('ห้องทดสอบ' in pg.inner_text('#list') and pg.locator('#list tbody tr').count()==4,'ขึ้นในรายการ')
+    # แก้พร้อมกัน
+    pg.click('tr:has-text("9/70") [data-edit]');T("const p=T.passOf('thana_t'),x=T.api(p,'sync',{ver:0}).recs.find(q=>q.name.includes('9/70'));return T.api(p,'save',{id:x.id,was:x,now:{...x,place:'ห้องของธนา'}}).ok")
+    pg.fill('#plx','') if pg.is_visible('#plx') else None;pg.select_option('#pl','*');pg.fill('#plx','ห้องของฉัน');pg.click('#f .solid');pg.wait_for_selector('#ask[open]');t=pg.inner_text('#ask');ok('ธนา' in t and 'ใช้ของอีกคน: ห้องของธนา' in t and 'ใช้ของฉัน: ห้องของฉัน' in t,'คำถามแก้พร้อมกัน',t)
+    if SH: pg.screenshot(path=SH+'/conflict.png')
+    pg.click('[data-a=mine]');ok(toast(pg,'บันทึกแล้ว') and 'ห้องของฉัน' in pg.inner_text('#list'),'ใช้ของฉัน')
+    # เลื่อน + ถามสไลด์
+    pg.click('tr:has-text("1/70") [data-edit]');pg.click('#res label:has-text("เลื่อน")');date(pg,'moved',19);pg.fill('#why','ห้องไม่ว่าง');pg.click('#f .solid');pg.wait_for_selector('#ask[open]');ok('จะเลื่อนกำหนดส่งสไลด์ตามด้วยไหม' in pg.inner_text('#ask'),'ถามสไลด์');pg.click('[data-a=shift]');ok(toast(pg,'บันทึกแล้ว'),'เลื่อน');L=pg.inner_text('tr:has-text("1/70")');ok('เลื่อน 1 ครั้ง' in L and 'ห้องไม่ว่าง' in L and 'ชาญ' in L,'ประวัติการเลื่อนในแถว',L);ok(T("return T.G.mails.filter(m=>m.subject.includes('เลื่อนประชุม')).length")==2,'อีเมลเลื่อน')
+    # ปุ่มลัด / ลบ
+    pg.click('[data-done=sent]');ok(toast(pg,'ส่งสไลด์แล้ววันนี้'),'ส่งแล้ววันนี้');pg.click('tr:has-text("9/70") [data-edit]');pg.click('#del');pg.click('#del');ok(toast(pg,'รายการที่ลบ') and pg.locator('#list tbody tr').count()==3,'ลบ')
+    # ส่งออก
+    if os.environ.get('EXCELJS'):
+        for k,e in (('xls','.xlsx'),('pdf','.pdf')):
+            with pg.expect_download(timeout=40000) as d: pg.click('#'+k)
+            f=d.value;ok(f.suggested_filename.endswith('บันทึกการประชุม ทุกกลุ่ม'+e),'ส่งออก '+k,f.suggested_filename);f.save_as('/tmp/out'+e);ok(os.path.getsize('/tmp/out'+e)>5000,'ไฟล์ไม่ว่าง');pg.wait_for_timeout(300)
+    # ตั้งค่า
+    pg.click('#gear');pg.wait_for_selector('#setv .sets');pg.wait_for_function("()=>document.getElementById('setv').textContent.includes('thana@example.com')",timeout=9000);pg.wait_for_selector('.mailbox',timeout=9000);S=pg.inner_text('#setv');ok('9/70' in S and 'ก่อน' in S,'รายการที่ลบและสำเนา')
+    pg.wait_for_timeout(500);ok(pg.locator('#plan li').count()>=1 and 'กำลังโหลด' not in pg.inner_text('#plan'),'อีเมลที่จะส่งต่อไป')
+    if SH: pg.screenshot(path=SH+'/settings.png',full_page=True)
+    pg.fill('#nl','ห้องประชุม 7');pg.click('form[data-f=l] .btn');pg.fill('#fi-p','กิตติ');pg.wait_for_selector('#fo-p button');pg.click('#fo-p button');ok('กิตติ' in pg.inner_text('.sets section >> nth=0') and pg.is_visible('#sbar'),'เพิ่มรายชื่อประจำ');T("T.G.mails.length=0;return 1");pg.click('[data-s=home]');ok(toast(pg,'ยังไม่บันทึก'),'กันออกโดยไม่บันทึก');pg.click('#sbs');ok(toast(pg,'บันทึกแล้ว แจ้ง Admin'),'บันทึกตั้งค่า');ok(T("return T.G.mails.length")==1,'อีเมลสรุป 1 ฉบับ')
+    pg.wait_for_timeout(700);pg.click('#mlp li:has-text("กิตติ") [data-s=mail]');pg.fill('#nm','kitti@example.com');pg.click('#mlp form .solid');ok(toast(pg,'เพิ่มอีเมลแล้ว') and 'kitti@example.com' in pg.inner_text('#mlp'),'ใส่อีเมล')
+    pg.wait_for_timeout(500);pg.click('[data-s=undel]');ok(toast(pg,'กู้คืนแล้ว'),'กู้คืน');pg.wait_for_timeout(900);pg.click('[data-s=back] >> nth=0');pg.wait_for_selector('#ask[open]');pg.click('[data-a=yes]');ok(toast(pg,'ย้อนข้อมูลแล้ว'),'ย้อนข้อมูล');pg.click('[data-s=home]');pg.wait_for_selector('#mainv table');ok(pg.is_visible('#mainv'),'กลับหน้าหลัก')
+    # Viewer / Editor / ไม่มีสิทธิ์ / มือถือ
+    c2,p2=ctx('phum_s',390,800);signin(p2,'phum_s');hub(p2);ok(not p2.is_visible('#add') and not p2.is_visible('#gear') and not p2.is_visible('#exp') and p2.locator('[data-edit],[data-done]').count()==0,'Viewer ดูอย่างเดียว');ok(p2.evaluate('document.documentElement.scrollWidth<=innerWidth'),'มือถือไม่ล้น')
+    if SH: p2.screenshot(path=SH+'/phone.png',full_page=True)
+    c3,p3=ctx('thana_t',390,800);signin(p3,'thana_t');hub(p3);ok(p3.is_visible('#add') and not p3.is_visible('#gear'),'Editor');p3.click('tr:has-text("ครั้งที่ 1/69") [data-edit]');ok(not p3.is_visible('#del') and p3.locator('#link').evaluate('e=>e.readOnly||e.disabled'),'Editor ลบและเปลี่ยนไฟล์ไม่ได้')
+    p3.click('#cancel');c4,p4=ctx('somchai_t');signin(p4,'somchai_t');p4.goto(U,referer=O+'/app/');p4.wait_for_function("()=>document.getElementById('lockh').textContent.includes('ไม่มีสิทธิ์')",timeout=9000);ok(not p4.is_visible('#sys'),'ไม่มีสิทธิ์เข้าไม่ได้')
+    pg.evaluate("()=>App.signOut()");pg.wait_for_url(lambda u:'/recordmeeting/' not in u.split('?')[0],timeout=15000);ok('/recordmeeting/' not in pg.url.split('?')[0],'ออกจากระบบแล้วออกจากหน้านี้')
+    ok(not errs,'ไม่มี error ในหน้า',errs[:6])
+srv.kill();print(f'ผ่าน {n-len(bad)}/{n}');sys.exit(1 if bad else 0)

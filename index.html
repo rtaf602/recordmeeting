@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="same-origin">
+<title>บันทึกการประชุม ฝูง.602</title>
+<meta name="theme-color" content="#0f2a4a">
+<link rel="icon" href="/app/icons/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="assets/app.css?v=1">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="gd" gradientUnits="userSpaceOnUse" x1="8" y1="6" x2="56" y2="58"><stop stop-color="#eed6a3"/><stop offset=".55" stop-color="#bd9148"/><stop offset="1" stop-color="#eed6a3"/></linearGradient>
+<symbol id="crest" viewBox="0 0 64 64"><circle cx="32" cy="32" r="31" fill="#0a2140" stroke="url(#gd)" stroke-width="1.6"/><circle cx="32" cy="32" r="21" fill="none" stroke="url(#gd)" stroke-width="3.6" stroke-dasharray="4.12 4.12"/><circle cx="32" cy="32" r="18" fill="none" stroke="url(#gd)" stroke-width=".9"/><path transform="translate(32 32) scale(1.05) translate(-12 -11.5)" d="M12 2c.9 0 1.5 1 1.5 2.2V9l7.5 4.5v2l-7.5-2.2v4.6l2.2 1.6V21L12 20l-3.7 1v-1.5l2.2-1.6v-4.6L3 15.5v-2L10.5 9V4.2C10.5 3 11.1 2 12 2z" fill="url(#gd)"/></symbol></defs></svg>
+<!-- แสดงจนกว่าจะรู้ว่าเข้ามาจากหน้ารวม เข้าสู่ระบบแล้ว และมีสิทธิ์ -->
+<div id="lock" class="gate"><div class="panel"><svg class="crest" aria-hidden="true"><use href="#crest"/></svg><h1 id="lockh">บันทึกการประชุม</h1><p id="lockp" role="status">กำลังตรวจสิทธิ์…</p><button class="btn solid" id="tohub" type="button" hidden>ไปที่ศูนย์รวมระบบ</button></div></div>
+<div id="sys" hidden>
+<main class="wrap" id="mainv"><div class="head"><div><h1>บันทึกการประชุม</h1><p id="who"></p></div><div class="hb"><button class="btn" id="gear" type="button">ตั้งค่า</button><button class="btn solid" id="add" type="button">เพิ่มการประชุม</button></div></div>
+<section class="panel" id="todo"></section>
+<div class="bar"><div class="seg" id="segs" role="group" aria-label="กลุ่มประชุม"></div><input id="q" type="search" placeholder="ค้นหาครั้งที่ ชื่อ หรือสถานที่" aria-label="ค้นหา"><button class="btn" id="ftog" type="button" aria-expanded="false" aria-controls="flt">ตัวกรอง</button></div>
+<div class="panel" id="flt"><label for="st">ผลการประชุม<select id="st"><option value="">ทั้งหมด</option><option value="รอประชุม">รอประชุม</option><option value="เรียบร้อย">เรียบร้อย</option><option value="เลื่อน">เลื่อน</option><option value="ยกเลิก">ยกเลิก</option></select></label><label for="fsl">สไลด์<select id="fsl"><option value="">ทั้งหมด</option><option value="wait">ยังไม่ส่ง</option><option value="เรียบร้อย">ส่งแล้ว</option></select></label><label for="fsu">สรุปประชุม<select id="fsu"><option value="">ทั้งหมด</option><option value="wait">ยังไม่ได้รับ</option><option value="got">ได้รับแล้ว</option><option value="nodate">ได้รับแล้ว ยังไม่ใส่วันที่</option></select></label><label for="fp">ผู้เข้าประชุม<select id="fp"><option value="">ทั้งหมด</option></select></label><label for="fm">เดือน<select id="fm"><option value="">ทั้งหมด</option></select></label></div>
+<div id="cnt"><span role="status"></span><button type="button" id="clr">ล้างตัวกรอง</button><div id="exp" class="hb"><button class="btn" id="xls" type="button">ส่งออก Excel</button><button class="btn" id="pdf" type="button">ส่งออก PDF</button></div></div>
+<div id="list"></div></main>
+<main class="wrap" id="setv" hidden></main></div>
+<div id="sbar" hidden><div class="wrap"><span id="sbn" role="status"></span><button class="btn" id="sbx" type="button">ยกเลิก</button><button class="btn solid" id="sbs" type="button">บันทึก</button></div></div>
+<div id="toast" role="status" hidden><span></span><button type="button" hidden>เลิกทำ</button></div>
+
+
+<dialog id="dlg" aria-labelledby="ft"><form id="f" novalidate><h2 id="ft"></h2>
+<div class="fld"><label for="g">กลุ่มประชุม</label><select id="g"></select></div>
+<div class="fld"><label for="name">ชื่อประชุม</label><input id="name" autocomplete="off"></div>
+<fieldset class="fld" data-date="date"><legend>วันที่ประชุม</legend></fieldset>
+<div class="two"><fieldset class="fld"><legend>เวลาเริ่มประชุม</legend><div class="d2"><select id="t-h" aria-label="ชั่วโมง"></select><select id="t-i" aria-label="นาที"></select></div></fieldset><div class="fld"><label for="pl">สถานที่</label><select id="pl"></select><input id="plx" aria-label="พิมพ์สถานที่" placeholder="พิมพ์สถานที่" autocomplete="off" hidden></div></div>
+<fieldset class="fld"><legend>ผลการประชุม</legend><div class="pick" id="res"></div></fieldset>
+<div id="hist"></div><div id="mvb"><fieldset class="fld" data-date="moved"><legend>เลื่อนเป็นวันที่</legend></fieldset><div class="fld"><label for="why">เหตุผลที่เลื่อน (ไม่ใส่ก็ได้)</label><input id="why" autocomplete="off"></div></div>
+<div id="slides" class="two"><fieldset class="fld" data-date="due"><legend>กำหนดส่งสไลด์</legend></fieldset><div><fieldset class="fld"><legend>ส่งสไลด์</legend><div class="pick" id="sl"></div></fieldset></div><fieldset class="fld" data-date="sent"><legend>ส่งสไลด์เมื่อ</legend></fieldset></div>
+<fieldset class="fld"><legend>สรุปประชุม</legend><div class="pick" id="su"></div></fieldset>
+<fieldset class="fld" data-date="got"><legend>ได้รับสรุปประชุมเมื่อ</legend></fieldset>
+<fieldset class="fld"><legend>ผู้เข้าประชุม</legend><div class="men2" id="ppl"></div><p class="oth">คนอื่นนอกรายชื่อ (พิมพ์ชื่อเพื่อค้นใน LOGIN DATABASE)</p><div class="addp"><select id="newr" aria-label="ยศ"></select><input id="newp" placeholder="พิมพ์ชื่อ-สกุล" aria-label="ชื่อ-สกุล" autocomplete="off"><button class="btn" id="addp" type="button">เพิ่ม</button></div><div class="men2" id="hits" hidden></div></fieldset>
+<div class="fld"><label for="link">ลิงก์ไฟล์สรุปใน Google Drive</label><input id="link" inputmode="url" placeholder="https://drive.google.com/..." autocomplete="off"></div>
+<div class="fld"><label for="note">หมายเหตุ</label><textarea id="note" rows="2"></textarea></div>
+<p id="nodel" class="why" hidden>ลบการประชุม หรือลบและเปลี่ยนไฟล์ที่ใส่ไว้แล้ว ทำได้เฉพาะ Admin</p><p id="err" role="alert"></p><div class="foot"><button class="btn red" id="del" type="button">ลบ</button><button class="btn" id="cancel" type="button">ยกเลิก</button><button class="btn solid">บันทึก</button></div></form></dialog>
+
+
+<dialog id="ask" aria-labelledby="askh"><h2 id="askh"></h2><div id="askb"></div><div class="foot" id="askf"></div></dialog>
+<div id="busy" role="status" hidden>กำลังบันทึก…</div>
+<!-- ระบบ Login กลาง (repo eadmin) ห้ามถอด -->
+<script src="/eadmin/assets/config.js"></script>
+<script src="/eadmin/assets/app.js"></script>
+<script src="config.js?v=1"></script>
+<script src="assets/app.js?v=1"></script>
+<!-- แถบ OPS 602 ด้านบน (repo app) ห้ามถอด -->
+<script src="/app/back.js" defer></script>
+</body>
+</html>
