@@ -64,7 +64,8 @@ with sync_playwright() as p:
     pg.wait_for_timeout(300)
     if SH: pg.evaluate("()=>{document.getElementById('fd').style.maxHeight='none'}");pg.set_viewport_size({'width':900,'height':1250});pg.screenshot(path=SH+'/f_old.png');pg.set_viewport_size({'width':1280,'height':900})
     with pg.expect_popup(): pg.click('[data-fv="1"]')
-    pg.wait_for_function("()=>document.getElementById('busy').hidden");ok(T("return T.tab('ประวัติการใช้งาน').rows.some(r=>r[3]=='เปิดฉบับเก่า')"),'เปิดฉบับเก่า');pg.bring_to_front();pg.click('[data-fx]');pg.click('[data-fx]');ok(toast(pg,'เอาไฟล์ออก') and pg.locator('#fdl>li').count()==1,'เอาไฟล์ออก');pg.click('#fdq')
+    pg.wait_for_function("()=>document.getElementById('busy').hidden");ok(T("return T.tab('ประวัติการใช้งาน').rows.some(r=>r[3]=='เปิดฉบับเก่า')"),'เปิดฉบับเก่า');pg.bring_to_front();pg.click('[data-fx]');pg.click('[data-fx]');ok(toast(pg,'เอาไฟล์ออก') and pg.locator('#fdl>li').count()==1,'เอาไฟล์ออก');pg.click('#fdq');ok('อัปโดย ร.อ.ชาญ' in pg.inner_text('tr:has-text("2/69")') and 'อัปโดย' not in pg.inner_text('tr:has-text("1/69")'),'ตารางบอกว่าใครอัปไฟล์')
+    if SH: pg.screenshot(path=SH+'/t_who.png',full_page=True)
     # ตั้งค่า
     pg.click('#gear');pg.wait_for_selector('#setv .sets');pg.wait_for_function("()=>document.getElementById('setv').textContent.includes('thana@example.com')",timeout=9000);pg.wait_for_selector('.mailbox',timeout=9000);S=pg.inner_text('#setv');ok('9/70' in S and 'ก่อน' in S,'รายการที่ลบและสำเนา')
     pg.wait_for_timeout(500);ok(pg.locator('#plan li').count()>=1 and 'กำลังโหลด' not in pg.inner_text('#plan'),'อีเมลที่จะส่งต่อไป')
@@ -73,7 +74,7 @@ with sync_playwright() as p:
     pg.wait_for_timeout(700);pg.click('#mlp li:has-text("กิตติ") [data-s=mail]');pg.fill('#nm','kitti@example.com');pg.click('#mlp form .solid');ok(toast(pg,'เพิ่มอีเมลแล้ว') and 'kitti@example.com' in pg.inner_text('#mlp'),'ใส่อีเมล')
     pg.wait_for_timeout(500);pg.click('[data-s=undel]');ok(toast(pg,'กู้คืนแล้ว'),'กู้คืน');pg.wait_for_timeout(900);pg.click('[data-s=back] >> nth=0');pg.wait_for_selector('#ask[open]');pg.click('[data-a=yes]');ok(toast(pg,'ย้อนข้อมูลแล้ว'),'ย้อนข้อมูล');pg.click('[data-s=home]');pg.wait_for_selector('#mainv table');ok(pg.is_visible('#mainv'),'กลับหน้าหลัก')
     # Viewer / Editor / ไม่มีสิทธิ์ / มือถือ
-    c2,p2=ctx('phum_s',390,800);signin(p2,'phum_s');hub(p2);ok(not p2.is_visible('#add') and not p2.is_visible('#gear') and not p2.is_visible('#exp') and p2.locator('[data-edit],[data-done]').count()==0,'Viewer ดูอย่างเดียว');ok(p2.evaluate('document.documentElement.scrollWidth<=innerWidth'),'มือถือไม่ล้น')
+    c2,p2=ctx('phum_s',390,800);signin(p2,'phum_s');hub(p2);ok(not p2.is_visible('#add') and not p2.is_visible('#gear') and not p2.is_visible('#exp') and p2.locator('[data-edit],[data-done]').count()==0,'Viewer ดูอย่างเดียว');ok('อัปโดย' in p2.inner_text('#list'),'Viewer เห็นว่าใครอัป');ok(p2.evaluate('document.documentElement.scrollWidth<=innerWidth'),'มือถือไม่ล้น')
     with p2.expect_popup() as pop: p2.click('tr:has-text("1/69") [data-open]')
     q=pop.value;p2.wait_for_function("()=>document.getElementById('busy').hidden");ok(T("return T.tab('ประวัติการใช้งาน').rows.some(r=>r[3]=='เปิดไฟล์'&&r[2]=='Viewer')"),'Viewer เปิดไฟล์ผ่านเว็บ');ok(not p2.is_visible('#toast'),'เปิดไฟล์ไม่มีข้อความผิดพลาด',p2.inner_text('#toast') if p2.is_visible('#toast') else '');ok('drive.google.com' not in p2.inner_html('#list'),'ไม่มีลิงก์ Drive ในรายการ')
     if SH: p2.screenshot(path=SH+'/phone.png',full_page=True)
