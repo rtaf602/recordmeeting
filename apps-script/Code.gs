@@ -134,29 +134,19 @@ const API = {
   },
   // ประวัติไฟล์ของประชุม (Editor ขึ้นไป) ใหม่ก่อน
   fhist: function (r, u) {
-    editor_(u); const x = live_(load_(), r.id), id = x.id;
-    return { ok: true, out: u.role === 'Admin' ? x.out.map(function (q) { return { id: q.id, name: q.name, n: q.vers.length + 1 }; }).reverse() : [], hist: tail_(TAB.fh, 5000).filter(function (q) { return String(q[1]) === id; }).slice(0, 100).map(function (q) { return { at: String(q[0]), what: String(q[3]), name: String(q[4]), n: String(q[5]), who: String(q[6]) }; }) };
+    editor_(u); const id = live_(load_(), r.id).id;
+    return { ok: true, hist: tail_(TAB.fh, 5000).filter(function (q) { return String(q[1]) === id; }).slice(0, 100).map(function (q) { return { at: String(q[0]), what: String(q[3]), name: String(q[4]), n: String(q[5]), who: String(q[6]) }; }) };
   },
   // เอาไฟล์ออกจากประชุม (fid ว่าง = ไฟล์หลัก) ไฟล์ยังอยู่ใน Drive  ถ้าเอาไฟล์หลักออก ไฟล์ถัดไปขึ้นมาเป็นไฟล์หลักแทน
   unfile: function (r, u) {
     admin_(u);
     const o = lock_(function () {
       trySync_(String(r.id || '')); const D = load_(), x = live_(D, r.id), fid = String(r.fid || ''), e = fid ? x.files.filter(function (q) { return q.id === fid; })[0] : x.main; if (!e || String(r.cur || '') !== e.id) throw err_('conflict', 'ไฟล์นี้ถูกเปลี่ยนหรือเอาออกไปแล้ว ให้โหลดหน้าใหม่');
-      const name = e.name || fileName_(e.link); backup_('เอาไฟล์ออก ' + x.name); if (e.row) fileState_(D, e.row, F_OUT); else { if (!D.ss.getSheetByName(TAB.files)) makeTab_(D.ss, TAB.files, HEAD.files); append_(TAB.files, HEAD.files, [x.id, x.name, name, e.link, F_OUT, '', '', '']); }
+      const name = e.name || 'ไฟล์สรุปประชุม'; backup_('เอาไฟล์ออก ' + x.name); if (e.row) fileState_(D, e.row, F_OUT);
       if (!fid) { const next = x.files[0]; if (next) fileState_(D, next.row, F_MAIN); x.link = next ? next.link : ''; x.by = who_(u); writeRec_(D, x, ['link']); }
       dropCells_(D, x); trySync_(x.id); bump_(); fileLog_(u, x, 'เอาออก', name, ''); log_(u, 'เอาไฟล์ออก', x.name + ' (' + name + ')'); return { x: x, name: name, on: D.cfg.ntf.file.on };
     });
     if (o.on) tellAdmins_('fout', { x: o.x, name: o.name, who: u });
-    return Object.assign({ ok: true, ver: ver_() }, view_(load_()));
-  },
-  // เอาไฟล์ที่เคยเอาออกกลับมา: ไฟล์เดิม ลิงก์เดิม พร้อมฉบับเก่า
-  refile: function (r, u) {
-    admin_(u);
-    lock_(function () {
-      const D = load_(), x = live_(D, r.id), e = x.out.filter(function (q) { return q.id === String(r.fid || ''); })[0]; if (!e) throw err_('conflict', 'ไฟล์นี้กลับมาแล้ว หรือไม่มีในรายการที่เอาออก ให้โหลดหน้าใหม่');
-      summary_(e.link); backup_('เอาไฟล์กลับมา ' + x.name); fileState_(D, e.row, x.link ? F_MORE : F_MAIN); if (!x.link) { x.link = e.link; x.main = e; x.by = who_(u); writeRec_(D, x, ['link']); }
-      trySync_(x.id); bump_(); fileLog_(u, x, 'เอากลับมา', e.name, ''); log_(u, 'เอาไฟล์กลับมา', x.name + ' (' + e.name + ')');
-    });
     return Object.assign({ ok: true, ver: ver_() }, view_(load_()));
   },
   exported: function (r, u) { editor_(u); log_(u, 'ส่งออก', String(r.file || '').slice(0, 200)); return { ok: true }; },
@@ -326,7 +316,7 @@ function load_() {
   mr.forEach(function (r) { const id = String(r[12] || ''); if (!id || !readDate_(r[5])) return; (mv[id] = mv[id] || []).push({ n: Number(r[2]) || 0, t0: readTime_(r[4]), to: readDate_(r[5]), time: readTime_(r[6]), why: String(r[7] || ''), who: String(r[8] || ''), at: String(r[9] || ''), due0: readDate_(r[10]), due1: readDate_(r[11]) }); });
   Object.keys(mv).forEach(function (k) { mv[k].sort(function (a, b) { return a.n - b.n; }); });
   const fs = ss.getSheetByName(TAB.files), fr = fs && fs.getLastRow() > 1 ? fs.getRange(2, 1, fs.getLastRow() - 1, HEAD.files.length).getValues() : [], fl = {};
-  fr.forEach(function (r, i) { const id = String(r[0] || ''), m = /[-\w]{25,}/.exec(String(r[3] || '')); if (id && m && [F_MAIN, F_MORE, F_OLD, F_OUT].indexOf(r[4]) >= 0) (fl[id] = fl[id] || []).push({ id: m[0], name: String(r[2] || ''), link: String(r[3]), who: String(r[5] || ''), at: String(r[6] || ''), rev: String(r[7] || ''), st: r[4], row: i + 2 }); });
+  fr.forEach(function (r, i) { const id = String(r[0] || ''), m = /[-\w]{25,}/.exec(String(r[3] || '')); if (id && m && [F_MAIN, F_MORE, F_OLD].indexOf(r[4]) >= 0) (fl[id] = fl[id] || []).push({ id: m[0], name: String(r[2] || ''), link: String(r[3]), who: String(r[5] || ''), at: String(r[6] || ''), rev: String(r[7] || ''), st: r[4], row: i + 2 }); });
   cfg.groups.forEach(function (g) {
     const sh = ss.getSheetByName(g.id); if (!sh) throw err_('sheet_broken', 'ไม่พบแท็บ "' + g.id + '" ในชีต ให้แจ้ง Admin');
     const rng = sh.getDataRange(), v = rng.getValues(), c = cols_(v[0] || []);
@@ -346,14 +336,13 @@ function load_() {
       const own = fl[id] || [], cur = function (st) { return own.filter(function (q) { return q.st === st; }); }, vers = function (fid) { return cur(F_OLD).filter(function (q) { return q.id === fid; }); };      // vers: ฉบับเก่า เรียงจากฉบับที่ 1
       x.main = cur(F_MAIN).filter(function (q) { return x.link.indexOf(q.id) >= 0; })[0] || null; if (x.main) x.main.vers = vers(x.main.id); else if (x.link) { const m = /[-\w]{25,}/.exec(x.link); const nm = x.cells.length && x.cells[0].url === x.link ? x.cells[0].text : ''; x.main = { id: m ? m[0] : '', name: nm === 'เปิดไฟล์' || /^https:/.test(nm) ? '' : nm, link: x.link, who: '', at: '', row: 0, vers: m ? vers(m[0]) : [] }; }
       x.files = cur(F_MORE).filter(function (q) { return !x.main || q.id !== x.main.id; }); x.files.forEach(function (q) { q.vers = vers(q.id); });
-      x.out = cur(F_OUT).filter(function (q, i, L) { return (!x.main || q.id !== x.main.id) && !x.files.some(function (f) { return f.id === q.id; }) && !L.slice(i + 1).some(function (z) { return z.id === q.id; }); }); x.out.forEach(function (q) { q.vers = vers(q.id); });
       D.recs.push(x);
     }
   });
   return D;
 }
 function pubFile_(q) { return { id: q.id, name: q.name, who: q.who, at: q.at, n: q.vers.length + 1, old: q.vers.map(function (v, i) { return { n: i + 1, who: v.who, at: v.at }; }).reverse() }; }
-function pub_(x) { const o = Object.assign({}, x); delete o.row; delete o.movedCell; delete o.cells; delete o.nameLink; delete o.out; o.main = x.main ? pubFile_(x.main) : null; o.files = x.files.map(pubFile_); return o; }
+function pub_(x) { const o = Object.assign({}, x); delete o.row; delete o.movedCell; delete o.cells; delete o.nameLink; o.main = x.main ? pubFile_(x.main) : null; o.files = x.files.map(pubFile_); return o; }
 // ฉบับเก่าของไฟล์ส่งให้เฉพาะ Editor ขึ้นไป (คำสั่งอื่นที่เรียกโดยไม่ส่ง u ผ่าน editor_ หรือ admin_ มาแล้ว)
 function view_(D, u) { const see = !u || u.role === 'Admin' || u.role === 'Editor'; return { recs: D.recs.filter(function (x) { return !x.del && x.id && x.date; }).map(function (x) { const o = pub_(x); if (!see) { if (o.main) o.main.old = []; o.files.forEach(function (f) { f.old = []; }); } return o; }), cfg: D.cfg }; }
 
@@ -569,7 +558,7 @@ function tidy_(D) {
   const seen = {}; let n = 0;
   D.recs.forEach(function (x) {
     const T = D.tabs[x.g];
-    if (!x.id || seen[x.id]) { x.id = newId_(); x.moves = []; x.main = null; x.files = []; x.out = []; x.t0 = ''; setText_(T.sh.getRange(x.row, T.c.id + 1), x.id); n++; } seen[x.id] = 1;
+    if (!x.id || seen[x.id]) { x.id = newId_(); x.moves = []; x.main = null; x.files = []; x.t0 = ''; setText_(T.sh.getRange(x.row, T.c.id + 1), x.id); n++; } seen[x.id] = 1;
     if (x.movedCell && x.date && x.movedCell !== when_(x)) { if (!x.moves.length) x.t0 = x.time; x.moves.push({ to: x.movedCell, time: x.time, why: '', who: 'แก้ในชีต', at: at_(Date.now()), due0: '', due1: '' }); writeMoves_(D, x); n++; }
   });
   return n;
