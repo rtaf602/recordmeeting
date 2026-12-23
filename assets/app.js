@@ -117,7 +117,8 @@ $('cancel').onclick=()=>$('dlg').close();$('dlg').onclose=()=>edit=null;$('dlg')
 async function quick(id,k){const x=s.recs.find(o=>o.id==id);if(!x)return;const r=await work(()=>call('save',{id,was:x,now:{...x,...(k=='sent'?{slide:OK,sent:today()}:{sum:'got',got:today()})}}));if(!r)return;if(r.conflict){await refresh();toast('มีคนแก้การประชุมนี้ไปแล้ว ตรวจข้อมูลล่าสุดแล้วกดอีกครั้ง');return}take(r);render();toast(k=='sent'?'ลงว่าส่งสไลด์แล้ววันนี้':'ลงว่าได้รับสรุปแล้ววันนี้')}
 // เปิดไฟล์สรุปผ่านระบบหลังบ้าน (ตรวจสิทธิ์ทุกครั้ง) ไม่ต้องมีสิทธิ์ใน Google Drive  แสดงเฉพาะ PDF และรูป ชนิดอื่นให้บันทึกลงเครื่อง
 // ใครอัปไฟล์ (ฉบับล่าสุดของแต่ละไฟล์) ไฟล์ที่ใส่ไว้ก่อนมีระบบอัปจะไม่มีชื่อ
-const upBy=x=>{const L=fileList(x);return L.some(f=>f.who)?`<div class="by">${L.map((f,i)=>f.who?`<small>${L.length>1?`ไฟล์ที่ ${i+1} `:''}อัปโดย ${esc(f.who)}<br>${esc(f.at.replace(/^\S+\s/,''))}</small>`:'').join('')}</div>`:''};
+// วันที่แสดงเฉพาะเมื่อไม่ตรงกับวันที่ได้รับสรุปที่ขึ้นอยู่แล้ว เวลาดูได้ในประวัติไฟล์
+const upBy=x=>{const L=fileList(x),dOf=v=>v.replace(/^\S+\s/,''),got=x.sum=='got'&&x.got?dOf(th(x.got)):'';return L.some(f=>f.who)?`<div class="by">${L.map((f,i)=>f.who?`<small>${L.length>1?`ไฟล์ที่ ${i+1} `:''}อัปโดย ${esc(f.who)}${(d=>d&&d!=got?'<br>เมื่อ '+esc(d):'')(dOf(f.at).replace(/\s\d\d:\d\d.*$/,''))}</small>`:'').join('')}</div>`:''};
 const nf=x=>(x.link?1:0)+(x.files||[]).length;
 async function openFile(id,fid,ver){if(working)return;const w=window.open('','_blank');if(w){w.document.title='กำลังเปิดไฟล์';w.document.body.style.cssText='font:18px sans-serif;padding:24px';w.document.body.textContent='กำลังเปิดไฟล์…'}
  const r=await work(()=>call('file',{id,fid:fid||'',ver:ver||0}),'กำลังเปิดไฟล์…');if(!r){w?.close();return}
