@@ -126,13 +126,14 @@ const API = {
   },
   // อัปไฟล์ (Editor ขึ้นไป): เพิ่ม หรือแทนไฟล์เดิม fid ว่าง = ไฟล์หลัก
   upload: function (r, u) {
-    editor_(u); upload_(r, u, r.mode === 'replace');
-    return Object.assign({ ok: true, ver: ver_() }, view_(load_()));
+    editor_(u); const o = upload_(r, u, r.mode === 'replace'); if (o.got) notify_('got', o.rec, o.cfg);
+    return Object.assign({ ok: true, ver: ver_(), got: o.got }, view_(load_()));
   },
   // เอาไฟล์เพิ่มเติมออกจากประชุม ไฟล์ยังอยู่ใน Drive
   unfile: function (r, u) {
     admin_(u);
-    lock_(function () { const D = load_(), x = live_(D, r.id), e = x.files.filter(function (q) { return q.id === String(r.fid || ''); })[0]; if (!e) throw err_('not_found', 'ไฟล์นี้ถูกเอาออกไปแล้ว ให้โหลดหน้าใหม่'); backup_('เอาไฟล์ออก ' + x.name); fileState_(D, e.row, F_OUT); bump_(); log_(u, 'เอาไฟล์ออก', x.name + ' (' + e.name + ')'); });
+    const o = lock_(function () { const D = load_(), x = live_(D, r.id), e = x.files.filter(function (q) { return q.id === String(r.fid || ''); })[0]; if (!e) throw err_('not_found', 'ไฟล์นี้ถูกเอาออกไปแล้ว ให้โหลดหน้าใหม่'); backup_('เอาไฟล์ออก ' + x.name); fileState_(D, e.row, F_OUT); bump_(); log_(u, 'เอาไฟล์ออก', x.name + ' (' + e.name + ')'); return { x: x, name: e.name, on: D.cfg.ntf.file.on }; });
+    if (o.on) tellAdmins_('fout', { x: o.x, name: o.name, who: u });
     return Object.assign({ ok: true, ver: ver_() }, view_(load_()));
   },
   exported: function (r, u) { editor_(u); log_(u, 'ส่งออก', String(r.file || '').slice(0, 200)); return { ok: true }; },
@@ -173,7 +174,7 @@ function upload_(r, u, rep) {
   // ชื่อไฟล์ตามที่คนอัปใส่ ตัดเฉพาะอักขระควบคุม และเติมนามสกุลให้ตรงกับชนิดไฟล์ถ้าไม่มี
   let name = String(r.name || '').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180) || 'ไฟล์ประชุม';
   if (!(k[1] === '.jpg' ? /\.jpe?g$/i : new RegExp('\\' + k[1] + '$', 'i')).test(name)) name += k[1];
-  let made = null;
+  let made = null, out = null;
   try {
     lock_(function () {
       const D = load_(), x = live_(D, r.id), fid = String(r.fid || ''), old = fid ? x.files.filter(function (q) { return q.id === fid; })[0] : null, main = rep ? !fid : !x.link;
@@ -183,10 +184,25 @@ function upload_(r, u, rep) {
       if (!D.ss.getSheetByName(TAB.files)) makeTab_(D.ss, TAB.files, HEAD.files);
       if (rep) { if (old) fileState_(D, old.row, F_OLD); else if (x.mainRow) fileState_(D, x.mainRow, F_OLD); else append_(TAB.files, HEAD.files, [x.id, x.name, '', x.link, F_OLD, '', '']); }
       append_(TAB.files, HEAD.files, [x.id, x.name, name, link, main ? F_MAIN : F_MORE, who_(u), at_(Date.now())]);
-      if (main) { x.link = link; x.touch = Date.now(); x.by = who_(u); writeRec_(D, x, ['link']); }
+      // ไฟล์แรกของประชุมที่ผ่านมาแล้ว = ได้รับสรุปแล้ว  ไม่แตะ touch เพื่อให้การลงผลอัตโนมัติยังทำงาน
+      const got = main && !rep && x.sum !== 'got' && x.res !== CANCEL && when_(x) <= today_();
+      if (main) { x.link = link; x.by = who_(u); if (got) { x.sum = 'got'; x.got = today_(); } writeRec_(D, x, got ? ['link', 'sum', 'got'] : ['link']); }
+      if (!got && D.cfg.ntf.file.on) queue_(x.id, { name: name, old: rep ? (old ? old.name : (x.main && x.main.name) || 'ไฟล์สรุปประชุมเดิม') : '', who: who_(u), at: Date.now() });
+      out = { rec: x, cfg: D.cfg, got: got };
       bump_(); log_(u, rep ? 'แทนไฟล์' : 'เพิ่มไฟล์', x.name + ' (' + name + ')');
     });
   } catch (e) { if (made) { try { made.setTrashed(true); } catch (z) { /* เหลือไฟล์ไว้ใน Drive */ } } throw e; }
+  return out;
+}
+// รออีเมลเรื่องไฟล์: เก็บไว้ก่อน แล้วส่งรวมประชุมละฉบับตอน tick (ไม่เกิน 15 นาที)
+const FQ = 'FQ:';
+function queue_(id, ev) {
+  try { const q = JSON.parse(prop_(FQ + id) || '{"n":0,"L":[]}'); q.n++; ev.name = ev.name.slice(0, 100); ev.old = ev.old.slice(0, 100); if (q.L.length < 8) q.L.push(ev); setProp_(FQ + id, JSON.stringify(q)); } catch (e) { console.error(String(e)); }
+}
+function fileMails_() {
+  const P = PropertiesService.getScriptProperties(), all = lock_(function () { const o = P.getProperties(), out = {}; Object.keys(o).forEach(function (k) { if (k.indexOf(FQ) === 0) { out[k.slice(FQ.length)] = JSON.parse(o[k]); P.deleteProperty(k); } }); return out; }), ids = Object.keys(all);
+  if (!ids.length) return; const D = load_();
+  ids.forEach(function (id) { const x = D.recs.filter(function (q) { return q.id === id && !q.del; })[0]; if (x) notify_('file', x, D.cfg, all[id]); });
 }
 
 /* =========================== ผู้ใช้ (ระบบ Login กลาง) =========================== */
@@ -256,7 +272,8 @@ function cols_(row) { const c = {}; Object.keys(COLS).forEach(function (k) { con
 function readCfg_(ss) {
   const sh = ss.getSheetByName(TAB.cfg), row = sh && sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().filter(function (r) { return r[0] === 'cfg'; })[0] : null;
   if (!row) throw err_('not_ready', 'ไม่พบการตั้งค่าในแท็บ "' + TAB.cfg + '" ให้ Run setup');
-  return JSON.parse(row[1]);
+  const cfg = JSON.parse(row[1]), first = firstNtf_(); TOPICS.forEach(function (t) { if (!cfg.ntf[t[0]]) cfg.ntf[t[0]] = first[t[0]]; });      // เรื่องแจ้งเตือนที่เพิ่มภายหลัง
+  return cfg;
 }
 function writeCfg_(ss, cfg) { ss.getSheetByName(TAB.cfg).getRange(2, 1, 1, 2).setValues([['cfg', JSON.stringify(cfg)]]); }
 function load_() {
@@ -383,9 +400,9 @@ function mark_(id, u, del) {
 }
 
 /* =========================== การตั้งค่า =========================== */
-const TOPICS = [['due', 'ถึงกำหนดส่งสไลด์', 1], ['meet', 'ถึงวันประชุม', 1], ['got', 'ได้รับสรุปประชุมแล้ว', 0], ['move', 'เลื่อน หรือเปลี่ยนเวลา สถานที่', 0], ['err', 'ระบบมีปัญหา', 0]];
+const TOPICS = [['due', 'ถึงกำหนดส่งสไลด์', 1], ['meet', 'ถึงวันประชุม', 1], ['got', 'ได้รับสรุปประชุมแล้ว', 0], ['move', 'เลื่อน หรือเปลี่ยนเวลา สถานที่', 0], ['file', 'มีไฟล์ใหม่ หรือแทนไฟล์', 0], ['err', 'ระบบมีปัญหา', 0]];
 const AUTO_H = { 0: 'ทันทีที่ถึงเวลาเริ่ม', 1: '1 ชั่วโมงหลังเวลาเริ่ม', 2: '2 ชั่วโมงหลังเวลาเริ่ม', 3: '3 ชั่วโมงหลังเวลาเริ่ม', day: 'สิ้นวันประชุม' };
-function firstNtf_() { return { due: { on: true, days: 3, onday: true, to: ['admin', 'att'] }, meet: { on: true, days: 1, onday: true, to: ['att'] }, got: { on: true, to: ['admin'], att: false }, move: { on: true, to: ['admin', 'att'] }, err: { on: true, to: ['admin'] } }; }
+function firstNtf_() { return { due: { on: true, days: 3, onday: true, to: ['admin', 'att'] }, meet: { on: true, days: 1, onday: true, to: ['att'] }, got: { on: true, to: ['admin'], att: false }, move: { on: true, to: ['admin', 'att'] }, file: { on: true, to: ['admin', 'att'] }, err: { on: true, to: ['admin'] } }; }
 function cleanCfg_(n, old) {
   n = n || {}; const s = function (v, m) { return String(v || '').trim().slice(0, m); }, uniq = function (a, k) { const seen = {}; return a.filter(function (x) { const q = k(x); if (!q || seen[q]) return false; seen[q] = 1; return true; }); };
   const c = { team: uniq((n.team || []).slice(0, 80).map(function (p) { return { r: s(p.r, 20), n: s(p.n, 120) }; }), function (p) { return p.n; }), st: uniq(BASE_ST.concat((n.st || []).map(function (x) { return s(x, 60); })), function (x) { return x; }).slice(0, 20), places: uniq((n.places || []).map(function (x) { return s(x, 200); }), function (x) { return x; }).slice(0, 60) };
@@ -459,7 +476,7 @@ function tick() {
   try { mirror_(); } catch (e) { trouble_('สำรองไฟล์สรุปประชุมไม่สำเร็จ', e); }
   try {
     lock_(function () { const D = load_(); if (tidy_(D) + autoDone_(D)) bump_(); });
-    years_(); reminders_(load_());
+    fileMails_(); years_(); reminders_(load_());
     const d = today_(); if (prop_('DAILY') !== d && Number(Utilities.formatDate(new Date(), CFG.TZ, 'H')) >= 1) { copy_(stamp_() + ' สำเนารายวัน', MARK.daily, CFG.DAILY); setProp_('DAILY', d); }
   } catch (e) { trouble_(e && e.code === 'sheet_broken' ? 'หัวตารางในชีตไม่ครบ' : 'งานอัตโนมัติทำไม่สำเร็จ', e); }
 }
@@ -505,7 +522,7 @@ function reminders_(D) {
   const sent = {}; tail_(TAB.mail, 400).forEach(function (r) { sent[String(r[2])] = 1; });
   due.forEach(function (p) { const key = [p.k, p.id, p.target, p.left].join('|'); if (sent[key]) return; const x = D.recs.filter(function (q) { return q.id === p.id; })[0]; deliver_(p.k, x, D.cfg, key, compose_(p.k, { x: x, left: p.left, cfg: D.cfg })); });
 }
-function notify_(k, x, cfg) { const n = cfg.ntf[k]; if (!n.on || !n.to.length) return; deliver_(k, x, cfg, [k, x.id, Date.now()].join('|'), compose_(k, { x: x, cfg: cfg })); }
+function notify_(k, x, cfg, q) { const n = cfg.ntf[k]; if (!n.on || !n.to.length) return; deliver_(k, x, cfg, [k, x.id, Date.now()].join('|'), compose_(k, { x: x, cfg: cfg, q: q })); }
 function book2_(names) { const r = login_('web.mails', { key: prop_('MAIL_KEY') || '', web: CFG.WEB_CODE, names: names }); return { by: r.people || {}, admins: r.admins || [] }; }
 // ส่งถึงผู้รับของเรื่องนั้น ถ้าไม่เหลือใครที่มีอีเมล (เช่น ยังไม่ได้ใส่ผู้เข้าประชุม) ส่งถึง Admin แทน
 function deliver_(k, x, cfg, key, mail) {
@@ -536,6 +553,8 @@ function compose_(k, i) {
   if (k === 'meet') { s = left + 'ประชุม ' + sn + ' วัน' + th_(w) + (tm ? ' ' + tm : ''); p = 'การประชุมครั้งนี้จะมีขึ้นในวัน' + th_(w) + (tm ? ' เวลา ' + tm : '') + ' (' + left.trim() + ')'; r = [['การประชุม', x.name], ['วันประชุม', th_(w)]].concat(TP, [['ผู้เข้าประชุม', x.ppl.map(function (q) { return q.r + q.n; }).join(', ') || 'ยังไม่ได้ใส่']]); e = 'ถ้าเข้าประชุมไม่ได้ กรุณาแจ้ง Admin'; }
   if (k === 'got') { const att = i.cfg.ntf.got.att; if (att && x.link) { fname = 'ไฟล์สรุปที่ใส่ไว้ในรายการนี้'; if (!i.sample) { fname = ''; try { const f = summary_(x.link); if (f.getSize() < 20 * 1048576) { file = f.getBlob(); fname = f.getName(); } } catch (z) { console.error(String(z)); } } } s = 'ได้รับสรุปประชุมแล้ว ' + sn; p = fname ? 'สรุปประชุมครั้งนี้มาถึงแล้ว ตามไฟล์ที่แนบมา' : 'สรุปประชุมครั้งนี้มาถึงแล้ว เปิดอ่านได้ในระบบ'; r = [['การประชุม', x.name], ['วันประชุม', th_(w)], ['ได้รับสรุปเมื่อ', x.got ? th_(x.got) : 'ยังไม่ได้ใส่']]; e = fname ? 'ไฟล์นี้ใช้ภายในหน่วย กรุณาไม่ส่งต่อ' : 'ไฟล์สรุปไม่ได้แนบมาด้วย ต้องเข้าสู่ระบบเพื่อเปิดดู'; }
   if (k === 'move') { const m = x.moves[x.moves.length - 1]; s = m ? 'เลื่อนประชุม ' + sn + ' เป็น ' + th_(w) + (tm ? ' ' + tm : '') : 'เปลี่ยนเวลาหรือสถานที่ประชุม ' + sn; p = m ? 'การประชุมนี้เปลี่ยนวัน กรุณาปรับกำหนดการของท่าน' : 'การประชุมนี้เปลี่ยนเวลาหรือสถานที่ กรุณาดูข้อมูลล่าสุด'; r = [['การประชุม', x.name]].concat(m ? [['จากวันที่', th_(x.moves.length > 1 ? x.moves[x.moves.length - 2].to : x.date)], ['เป็นวันที่', th_(w)]] : [['วันประชุม', th_(w)]], TP, m && m.due1 ? [['กำหนดส่งสไลด์', 'เลื่อนจาก ' + th_(m.due0) + ' เป็น ' + th_(m.due1)]] : [], m ? [['เหตุผล', m.why || 'ไม่ได้ระบุ']] : []); if (m && !m.due1 && x.slide === 'wait' && x.due) e = 'กำหนดส่งสไลด์ยังเป็น ' + th_(x.due) + ' ไม่ได้เลื่อนตาม'; }
+  if (k === 'file') { const L = i.q.L, rep = L.filter(function (f) { return f.old; }).length, more = i.q.n - L.length; s = (rep === L.length ? 'แทนไฟล์' : rep ? 'มีไฟล์ใหม่และแทนไฟล์' : 'มีไฟล์ใหม่') + ' ' + x.name; p = 'มีการอัปไฟล์ของการประชุมนี้ เข้าสู่ระบบเพื่อเปิดดู'; r = [['การประชุม', x.name], ['วันประชุม', th_(w)]].concat(L.map(function (f) { return [f.old ? 'แทนไฟล์' : 'เพิ่มไฟล์', f.name + (f.old ? '\nแทน: ' + f.old : '') + '\nโดย ' + f.who + ' ' + at_(f.at)]; }), more > 0 ? [['อื่นๆ', 'อีก ' + more + ' ไฟล์']] : []); e = rep ? 'ไฟล์เดิมยังเก็บไว้ ถ้าต้องการใช้ไฟล์เดิม กรุณาแจ้ง Admin' : 'ไฟล์ไม่ได้แนบมาด้วย ต้องเข้าสู่ระบบเพื่อเปิดดู'; }
+  if (k === 'fout') { hi = 'Admin'; s = 'เอาไฟล์ออกจาก ' + x.name; p = 'ไฟล์นี้ไม่แสดงในระบบแล้ว แต่ยังอยู่ใน Google Drive'; r = [['การประชุม', x.name], ['ไฟล์', i.name], ['เอาออกโดย', who_(i.who)], ['เมื่อ', at_(Date.now())]]; e = 'ถ้าไม่ทราบเรื่องนี้ ให้ตรวจในแท็บ "ไฟล์ประชุม" ของชีต'; }
   if (k === 'err') { hi = 'Admin'; s = 'ระบบบันทึกการประชุมมีปัญหา: ' + i.what; p = 'ระบบแจ้งปัญหานี้ให้อัตโนมัติ เรื่องเดียวกันจะไม่ส่งซ้ำภายใน 6 ชั่วโมง'; r = [['ปัญหา', i.what], ['รายละเอียด', String(i.detail || '').slice(0, 300)], ['เกิดเมื่อ', at_(Date.now())]]; e = 'ถ้าเกี่ยวกับสำเนา ให้ตรวจว่าโฟลเดอร์สำรองยังอยู่และพื้นที่ Google Drive ยังไม่เต็ม'; }
   if (k === 'set') { hi = 'Admin'; s = 'มีการแก้ไขหน้าตั้งค่า ระบบบันทึกการประชุม'; p = 'การแก้ไขต่อไปนี้มีผลแล้ว'; r = [['แก้ไขโดย', who_(i.who)], ['เมื่อ', at_(Date.now())], ['รายการ', i.L.join('\n')]]; e = 'ถ้าไม่ทราบเรื่องการแก้ไขนี้ ให้เข้าไปตรวจในหน้าตั้งค่า'; }
   if (k === 'mnew') { hi = 'Admin'; s = 'มีการ' + (i.p.old ? 'แก้ไข' : 'เพิ่ม') + 'อีเมลของ ' + i.p.rank + i.p.name; p = 'อีเมลใน LOGIN DATABASE ของบุคคลนี้ถูก' + (i.p.old ? 'เปลี่ยน' : 'เพิ่ม'); r = [['เจ้าของอีเมล', i.p.rank + i.p.name]].concat(i.p.old ? [['จาก', i.p.old]] : [], [[i.p.old ? 'เป็น' : 'อีเมล', i.p.now], ['แก้ไขโดย', who_(i.who)], ['เมื่อ', at_(Date.now())]]); e = 'ถ้าไม่ทราบเรื่องการแก้ไขนี้ ให้ตรวจสอบกับเจ้าของอีเมลทันที'; }
@@ -548,8 +567,8 @@ function sample_(k, D, cfg, u) {
   const L = D.recs.filter(function (x) { return !x.del && x.date; }), t = today_(), one = function (f) { return L.filter(f)[0]; }, base = one(function (x) { return x.res === WAIT || x.res === MOVED; }) || L[0] || { name: 'ประชุม (ตัวอย่าง)', date: t, moves: [], ppl: [], time: '', place: '', slide: 'wait', due: t };
   let x = Object.assign({}, k === 'got' ? one(function (q) { return q.got; }) || base : k === 'due' ? one(function (q) { return q.slide === 'wait' && q.due; }) || base : k === 'move' ? one(function (q) { return q.moves.length; }) || base : base);
   if (k === 'due' && !x.due) x.due = addDays_(when_(x), -7); if (k === 'move' && !x.moves.length) x.moves = [{ to: addDays_(x.date, 7), why: 'ตัวอย่าง', due0: x.due, due1: x.due ? addDays_(x.due, 7) : '' }];
-  const p = { rank: 'น.ต.', name: 'ตัวอย่าง ทดสอบ', old: 'old.address@example.com', now: 'new.address@example.com' }, m = compose_(k, { x: x, cfg: cfg, left: (cfg.ntf[k] || {}).days, sample: true, who: u, p: p, L: ['แจ้งเตือน "ถึงกำหนดส่งสไลด์": ล่วงหน้า 3 เป็น 5 วัน'], what: 'สำรองข้อมูลไม่สำเร็จ', detail: 'ตัวอย่างข้อความ' });
-  return { to: { set: 'Admin ทุกคน', mnew: 'Admin ทุกคน', mold: 'อีเมลเดิมของเจ้าของ' }[k] || toText_(cfg.ntf[k]) || 'ยังไม่ได้เลือกผู้รับ', subject: m.subject, html: m.html, fname: m.fname };
+  const p = { rank: 'น.ต.', name: 'ตัวอย่าง ทดสอบ', old: 'old.address@example.com', now: 'new.address@example.com' }, m = compose_(k, { x: x, cfg: cfg, left: (cfg.ntf[k] || {}).days, sample: true, who: u, p: p, L: ['แจ้งเตือน "ถึงกำหนดส่งสไลด์": ล่วงหน้า 3 เป็น 5 วัน'], what: 'สำรองข้อมูลไม่สำเร็จ', detail: 'ตัวอย่างข้อความ', name: 'เอกสารแนบ.pdf', q: { n: 2, L: [{ name: 'เอกสารแนบ.pdf', old: '', who: who_(u), at: Date.now() }, { name: 'สรุปฉบับแก้ไข.pdf', old: 'สรุป.pdf', who: who_(u), at: Date.now() }] } });
+  return { to: { set: 'Admin ทุกคน', fout: 'Admin ทุกคน', mnew: 'Admin ทุกคน', mold: 'อีเมลเดิมของเจ้าของ' }[k] || toText_(cfg.ntf[k]) || 'ยังไม่ได้เลือกผู้รับ', subject: m.subject, html: m.html, fname: m.fname };
 }
 
 /* =========================== ติดตั้ง =========================== */
