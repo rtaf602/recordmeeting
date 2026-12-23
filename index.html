@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="assets/app.css?v=8">
+<link rel="stylesheet" href="assets/app.css?v=9">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="gd" gradientUnits="userSpaceOnUse" x1="8" y1="6" x2="56" y2="58"><stop stop-color="#eed6a3"/><stop offset=".55" stop-color="#bd9148"/><stop offset="1" stop-color="#eed6a3"/></linearGradient>
@@ -57,7 +57,7 @@
 <div id="fdmb"><label for="fdm">ชื่อไฟล์</label><input id="fdm" maxlength="180" autocomplete="off" placeholder="เลือกไฟล์ก่อน หรือพิมพ์ชื่อ"><div class="ckr"><span id="fdk" role="status"></span><button class="btn" type="button" id="fdn">ใช้ชื่อตามหลัก</button></div></div>
 <p class="why" id="fdg" hidden>เมื่ออัปแล้ว ระบบจะลงว่าได้รับสรุปแล้ววันนี้ให้เอง</p><p id="fde" role="alert"></p>
 <div class="foot"><button class="btn" id="fdc" type="button">ยกเลิก</button><button class="btn solid" id="fds"></button></div></form>
-<details id="fdhi"><summary>ประวัติไฟล์ของประชุมนี้</summary><ul id="fdhl"></ul></details></div>
+<details id="fdhi"><summary>ประวัติไฟล์ของประชุมนี้</summary><div id="fdo" hidden><b>ไฟล์ที่เอาออกแล้ว</b><ul id="fdol"></ul></div><ul id="fdhl"></ul></details></div>
 <div class="foot"><button class="btn" id="fdq" type="button">ปิดหน้าต่าง</button></div></dialog>
 <dialog id="ask" aria-labelledby="askh"><h2 id="askh"></h2><div id="askb"></div><div class="foot" id="askf"></div></dialog>
 <div id="busy" role="status" hidden>กำลังบันทึก…</div>
@@ -65,7 +65,7 @@
 <script src="/eadmin/assets/config.js"></script>
 <script src="/eadmin/assets/app.js"></script>
 <script src="config.js?v=2"></script>
-<script src="assets/app.js?v=12"></script>
+<script src="assets/app.js?v=13"></script>
 <!-- แถบ OPS 602 ด้านบน (repo app) ห้ามถอด -->
 <script src="/app/back.js" defer></script>
 </body>
