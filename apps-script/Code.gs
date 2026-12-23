@@ -39,10 +39,11 @@ const COLS = {
   id: ['รหัส'], touch: ['แก้ล่าสุดเมื่อ'], by: ['แก้โดย'], auto: ['ลงผลอัตโนมัติ'], del: ['ลบเมื่อ'],
 };
 const NEED = ['name', 'date', 'res', 'sum', 'got', 'ppl', 'note'], SYS = ['id', 'touch', 'by', 'auto', 'del'], SLIDE = ['due', 'slide', 'sent'];
-const TAB = { moves: 'ประวัติการเลื่อน', cfg: 'ระบบ (ห้ามแก้)', slog: 'ประวัติการตั้งค่า', use: 'ประวัติการใช้งาน', mail: 'อีเมลที่ส่งแล้ว' };
+const TAB = { moves: 'ประวัติการเลื่อน', cfg: 'ระบบ (ห้ามแก้)', slog: 'ประวัติการตั้งค่า', use: 'ประวัติการใช้งาน', mail: 'อีเมลที่ส่งแล้ว', files: 'ไฟล์ประชุม' };
 const HEAD = {
   moves: ['กลุ่ม', 'ชื่อประชุม', 'เลื่อนครั้งที่', 'จากวันที่', 'เวลาเดิม', 'เป็นวันที่', 'เวลาใหม่', 'เหตุผล', 'ผู้บันทึก', 'บันทึกเมื่อ', 'กำหนดส่งสไลด์เดิม', 'กำหนดส่งสไลด์ใหม่', 'รหัส'],
   cfg: ['คีย์', 'ค่า'], slog: ['เมื่อ', 'ผู้แก้', 'รายการ'], use: ['เมื่อ', 'ผู้ใช้', 'สิทธิ์', 'การกระทำ', 'รายการ'], mail: ['เมื่อ', 'เรื่อง', 'คีย์', 'ถึง', 'ผล'],
+  files: ['รหัส', 'ชื่อประชุม', 'ชื่อไฟล์', 'ลิงก์', 'สถานะ', 'ผู้ใส่', 'ใส่เมื่อ'],
 };
 
 /* =========================== HTTP =========================== */
@@ -117,10 +118,22 @@ const API = {
   },
   // เปิดไฟล์สรุปประชุมผ่านเว็บ (Viewer ขึ้นไป): ไม่ต้องแชร์ใน Drive ส่งเฉพาะไฟล์ของประชุมที่ยังไม่ถูกลบ และอยู่ในโฟลเดอร์ประชุม
   file: function (r, u) {
-    const x = load_().recs.filter(function (q) { return q.id && q.id === String(r.id || '') && !q.del; })[0]; if (!x || !x.link) throw err_('not_found', 'ไม่พบไฟล์ของประชุมนี้ ให้โหลดหน้าใหม่');
-    const f = summary_(x.link), b = /^application\/vnd\.google-apps\./.test(f.getMimeType()) ? f.getAs('application/pdf') : f.getBlob();
+    const x = load_().recs.filter(function (q) { return q.id && q.id === String(r.id || '') && !q.del; })[0]; if (!x || !(x.link || r.fid)) throw err_('not_found', 'ไม่พบไฟล์ของประชุมนี้ ให้โหลดหน้าใหม่');
+    const fid = String(r.fid || ''), e = fid && x.files.filter(function (q) { return q.id === fid; })[0]; if (fid && !e) throw err_('not_found', 'ไฟล์นี้ไม่ได้อยู่ในประชุมนี้แล้ว ให้โหลดหน้าใหม่');
+    const f = summary_(e ? e.link : x.link), b = /^application\/vnd\.google-apps\./.test(f.getMimeType()) ? f.getAs('application/pdf') : f.getBlob();
     log_(u, 'เปิดไฟล์', x.name + ' (' + f.getName() + ')');
     return { ok: true, name: f.getName(), mime: b.getContentType(), data: Utilities.base64Encode(b.getBytes()) };
+  },
+  // อัปไฟล์: เพิ่ม (Editor ขึ้นไป) หรือแทนไฟล์เดิม (Admin) fid ว่าง = ไฟล์หลัก
+  upload: function (r, u) {
+    editor_(u); const rep = r.mode === 'replace'; if (rep) admin_(u); upload_(r, u, rep);
+    return Object.assign({ ok: true, ver: ver_() }, view_(load_()));
+  },
+  // เอาไฟล์เพิ่มเติมออกจากประชุม ไฟล์ยังอยู่ใน Drive
+  unfile: function (r, u) {
+    admin_(u);
+    lock_(function () { const D = load_(), x = live_(D, r.id), e = x.files.filter(function (q) { return q.id === String(r.fid || ''); })[0]; if (!e) throw err_('not_found', 'ไฟล์นี้ถูกเอาออกไปแล้ว ให้โหลดหน้าใหม่'); backup_('เอาไฟล์ออก ' + x.name); fileState_(D, e.row, F_OUT); bump_(); log_(u, 'เอาไฟล์ออก', x.name + ' (' + e.name + ')'); });
+    return Object.assign({ ok: true, ver: ver_() }, view_(load_()));
   },
   exported: function (r, u) { editor_(u); log_(u, 'ส่งออก', String(r.file || '').slice(0, 200)); return { ok: true }; },
 };
@@ -134,6 +147,46 @@ function summary_(link) {
   if (!inside) throw err_('file_outside', 'ไฟล์นี้ไม่ได้อยู่ในโฟลเดอร์ประชุม จึงเปิดผ่านเว็บไม่ได้ ให้แจ้ง Admin');
   if (f.getSize() > FILE_MAX) throw err_('file_big', 'ไฟล์ใหญ่เกิน 25 MB เปิดผ่านเว็บไม่ได้ ให้แจ้ง Admin');
   return f;
+}
+
+/* =========================== อัปไฟล์ ===========================
+   ไฟล์ลงโฟลเดอร์ประชุมของกลุ่มนั้นในนามเจ้าของสคริปต์ ไฟล์เก่าที่ถูกแทนไม่ถูกลบหรือทับ แท็บ "ไฟล์ประชุม" จดทุกไฟล์และสถานะ */
+const F_MAIN = 'ไฟล์หลัก', F_MORE = 'ไฟล์เพิ่มเติม', F_OLD = 'ถูกแทนแล้ว', F_OUT = 'เอาออกแล้ว', UP_MAX = 20 * 1048576, UP_DAY = 60;
+function live_(D, id) { const x = D.recs.filter(function (q) { return q.id && q.id === String(id || '') && !q.del; })[0]; if (!x) throw err_('not_found', 'ไม่พบการประชุมนี้ ให้โหลดหน้าใหม่'); return x; }
+function fileState_(D, row, st) { D.ss.getSheetByName(TAB.files).getRange(row, 5).setValue(st); }
+// ชนิดไฟล์ดูจากเนื้อไฟล์ ไม่เชื่อชื่อหรือชนิดที่ส่งมา
+function kind_(b) {
+  const h = [0, 1, 2, 3, 4, 5, 6, 7].map(function (i) { return ((b[i] || 0) + 256) % 256; }), is = function (a) { return a.every(function (v, i) { return h[i] === v; }); };
+  return is([0x25, 0x50, 0x44, 0x46, 0x2d]) ? ['application/pdf', '.pdf'] : is([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) ? ['image/png', '.png'] : is([0xff, 0xd8, 0xff]) ? ['image/jpeg', '.jpg'] : null;
+}
+// โฟลเดอร์ของกลุ่ม: โฟลเดอร์ใน SETUP.mirror (from) ที่ชื่อมีชื่อกลุ่มอยู่ เช่น กลุ่ม "บน.6" กับโฟลเดอร์ "ประชุม บน.6"
+function groupFolder_(g) {
+  const sq = function (s) { return String(s).replace(/[\s.]/g, ''); }, L = JSON.parse(prop_('MIRROR') || '[]').map(function (m) { return DriveApp.getFolderById(m.from); }).filter(function (f) { return sq(f.getName()).indexOf(sq(g.name)) >= 0; });
+  if (L.length !== 1) throw err_('no_folder', 'ยังไม่มีโฟลเดอร์ของกลุ่ม "' + g.name + '" ให้ Admin เพิ่มใน SETUP.mirror แล้ว Run setup'); return L[0];
+}
+function upload_(r, u, rep) {
+  const raw = String(r.data || ''); need_(raw, 'เลือกไฟล์ก่อน'); need_(raw.length <= UP_MAX * 4 / 3 + 8, 'ไฟล์ใหญ่เกิน 20 MB');
+  let bytes; try { bytes = Utilities.base64Decode(raw); } catch (e) { throw err_('bad_request', 'อ่านไฟล์ไม่ได้ ลองเลือกไฟล์ใหม่'); }
+  const k = kind_(bytes); need_(k, 'รับเฉพาะไฟล์ PDF และรูป (JPG, PNG)');
+  const D0 = load_(), x0 = live_(D0, r.id), dir = groupFolder_(D0.cfg.groups.filter(function (g) { return g.id === x0.g; })[0]);
+  lock_(function () { const t = today_(), q = JSON.parse(prop_('UPLOADS') || '{}'), n = q.d === t ? q.n : 0; if (n >= UP_DAY) throw err_('too_many', 'วันนี้อัปครบ ' + UP_DAY + ' ไฟล์แล้ว ลองใหม่พรุ่งนี้'); setProp_('UPLOADS', JSON.stringify({ d: t, n: n + 1 })); });
+  const clean = function (s) { return String(s).replace(/\//g, '.').replace(/[\\:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim(); }, stem = clean(String(r.name || '').replace(/\.[^.]*$/, '')).slice(0, 80), day = when_(x0);
+  let made = null;
+  try {
+    lock_(function () {
+      const D = load_(), x = live_(D, r.id), fid = String(r.fid || ''), old = fid ? x.files.filter(function (q) { return q.id === fid; })[0] : null, main = rep ? !fid : !x.link;
+      if (fid && !old) throw err_('conflict', 'ไฟล์นี้ถูกเปลี่ยนหรือเอาออกไปแล้ว ให้โหลดหน้าใหม่'); if (rep && main && String(r.was || '') !== x.link) throw err_('conflict', 'มีคนเปลี่ยนไฟล์นี้ไปแล้ว ให้โหลดหน้าใหม่'); need_(!(rep && main && !x.link), 'ประชุมนี้ยังไม่มีไฟล์ให้แทน');
+      const base = be2_(day) + day.slice(5, 7) + day.slice(8) + ' ' + clean(x.name) + (main || !stem ? '' : ' - ' + stem); let name = base + k[1];
+      if (dir.getFilesByName(name).hasNext()) name = base + ' (' + stamp_() + ')' + k[1]; if (dir.getFilesByName(name).hasNext()) name = base + ' (' + stamp_() + ' ' + Utilities.getUuid().slice(0, 4) + ')' + k[1];
+      backup_((rep ? 'แทนไฟล์ ' : 'เพิ่มไฟล์ ') + x.name);
+      made = dir.createFile(Utilities.newBlob(bytes, k[0], name)); const link = 'https://drive.google.com/file/d/' + made.getId() + '/view';
+      if (!D.ss.getSheetByName(TAB.files)) makeTab_(D.ss, TAB.files, HEAD.files);
+      if (rep) { if (old) fileState_(D, old.row, F_OLD); else if (x.mainRow) fileState_(D, x.mainRow, F_OLD); else append_(TAB.files, HEAD.files, [x.id, x.name, '', x.link, F_OLD, '', '']); }
+      append_(TAB.files, HEAD.files, [x.id, x.name, name, link, main ? F_MAIN : F_MORE, who_(u), at_(Date.now())]);
+      if (main) { x.link = link; x.touch = Date.now(); x.by = who_(u); writeRec_(D, x, ['link']); }
+      bump_(); log_(u, rep ? 'แทนไฟล์' : 'เพิ่มไฟล์', x.name + ' (' + name + ')');
+    });
+  } catch (e) { if (made) { try { made.setTrashed(true); } catch (z) { /* เหลือไฟล์ไว้ใน Drive */ } } throw e; }
 }
 
 /* =========================== ผู้ใช้ (ระบบ Login กลาง) =========================== */
@@ -211,6 +264,8 @@ function load_() {
   const ms = ss.getSheetByName(TAB.moves), mr = ms && ms.getLastRow() > 1 ? ms.getRange(2, 1, ms.getLastRow() - 1, HEAD.moves.length).getValues() : [];
   mr.forEach(function (r) { const id = String(r[12] || ''); if (!id || !readDate_(r[5])) return; (mv[id] = mv[id] || []).push({ n: Number(r[2]) || 0, t0: readTime_(r[4]), to: readDate_(r[5]), time: readTime_(r[6]), why: String(r[7] || ''), who: String(r[8] || ''), at: String(r[9] || ''), due0: readDate_(r[10]), due1: readDate_(r[11]) }); });
   Object.keys(mv).forEach(function (k) { mv[k].sort(function (a, b) { return a.n - b.n; }); });
+  const fs = ss.getSheetByName(TAB.files), fr = fs && fs.getLastRow() > 1 ? fs.getRange(2, 1, fs.getLastRow() - 1, HEAD.files.length).getValues() : [], fl = {};
+  fr.forEach(function (r, i) { const id = String(r[0] || ''), m = /[-\w]{25,}/.exec(String(r[3] || '')); if (id && m && (r[4] === F_MAIN || r[4] === F_MORE)) (fl[id] = fl[id] || []).push({ id: m[0], name: String(r[2] || ''), link: String(r[3]), who: String(r[5] || ''), at: String(r[6] || ''), st: r[4], row: i + 2 }); });
   cfg.groups.forEach(function (g) {
     const sh = ss.getSheetByName(g.id); if (!sh) throw err_('sheet_broken', 'ไม่พบแท็บ "' + g.id + '" ในชีต ให้แจ้ง Admin');
     const rng = sh.getDataRange(), v = rng.getValues(), c = cols_(v[0] || []);
@@ -226,12 +281,13 @@ function load_() {
         ppl: people_(get('ppl')), note: String(get('note') || '').trim(), link: (links[i] && links[i][0] && links[i][0].getLinkUrl()) || '',
         touch: Number(get('touch')) || 0, by: String(get('by') || ''), auto: Number(get('auto')) || 0, del: Number(get('del')) || 0, row: i + 1, movedCell: readDate_(get('moved')) };
       x.moves = (mv[id] || []).map(function (m) { return { to: m.to, time: m.time, why: m.why, who: m.who, at: m.at, due0: m.due0, due1: m.due1 }; }); x.t0 = mv[id] ? mv[id][0].t0 : '';
+      const own = fl[id] || [], mn = own.filter(function (q) { return q.st === F_MAIN && x.link.indexOf(q.id) >= 0; })[0]; x.mainRow = mn ? mn.row : 0; x.main = mn ? { name: mn.name, who: mn.who, at: mn.at } : null; x.files = own.filter(function (q) { return q.st === F_MORE; });
       D.recs.push(x);
     }
   });
   return D;
 }
-function pub_(x) { const o = Object.assign({}, x); delete o.row; delete o.movedCell; return o; }
+function pub_(x) { const o = Object.assign({}, x); delete o.row; delete o.movedCell; delete o.mainRow; o.files = x.files.map(function (q) { return { id: q.id, name: q.name, who: q.who, at: q.at }; }); return o; }
 function view_(D) { return { recs: D.recs.filter(function (x) { return !x.del && x.id && x.date; }).map(pub_), cfg: D.cfg }; }
 
 /* =========================== เขียนชีต =========================== */
@@ -274,10 +330,12 @@ function writeMoves_(D, x) {
   if (!x.moves.length) return;
   const g = D.cfg.groups.filter(function (q) { return q.id === x.g; })[0];
   const rows = x.moves.map(function (m, i) { const p = i ? x.moves[i - 1] : { to: x.date, time: x.t0 }; return [g.name, x.name, i + 1, th_(p.to), p.time ? p.time + ' น.' : '', th_(m.to), m.time ? m.time + ' น.' : '', m.why || '', m.who || '', m.at || '', m.due0 ? th_(m.due0) : '', m.due1 ? th_(m.due1) : '', x.id].map(text_); });
-  sh.getRange(sh.getLastRow() + 1, 1, rows.length, HEAD.moves.length).setNumberFormat('@').setValues(rows);
+  sh.getRange(room_(sh, rows.length), 1, rows.length, HEAD.moves.length).setNumberFormat('@').setValues(rows);
 }
 function newId_() { return 'M' + stamp_().slice(0, 6) + '-' + Utilities.getUuid().replace(/-/g, '').slice(0, 8); }
-function append_(tab, head, row) { const ss = book_(); const sh = ss.getSheetByName(tab) || makeTab_(ss, tab, head); sh.getRange(sh.getLastRow() + 1, 1, 1, row.length).setNumberFormat('@').setValues([row.map(text_)]); }
+// แถวว่างต่อท้ายของแท็บ ขยายแท็บเองเมื่อเต็ม (แท็บใหม่ของ Google มี 1,000 แถว)
+function room_(sh, n) { const at = sh.getLastRow() + 1, more = at + n - 1 - sh.getMaxRows(); if (more > 0) sh.insertRowsAfter(sh.getMaxRows(), more + 200); return at; }
+function append_(tab, head, row) { const ss = book_(); const sh = ss.getSheetByName(tab) || makeTab_(ss, tab, head); sh.getRange(room_(sh, 1), 1, 1, row.length).setNumberFormat('@').setValues([row.map(text_)]); }
 function log_(u, what, item) { append_(TAB.use, HEAD.use, [at_(Date.now()), who_(u), u.role || '', what, item]); }
 function tail_(tab, n) { const sh = book_().getSheetByName(tab), l = sh ? sh.getLastRow() : 0; if (l < 2) return []; const k = Math.min(n, l - 1); return sh.getRange(l - k + 1, 1, k, sh.getLastColumn()).getValues().reverse(); }
 
@@ -376,7 +434,7 @@ function backups_() { return copies_(MARK.edit).concat(copies_(MARK.daily)).map(
 function restore_(id, u) {
   const f = copies_(MARK.edit).concat(copies_(MARK.daily)).filter(function (x) { return x.getId() === id; })[0]; if (!f) throw err_('not_found', 'ไม่พบสำเนานี้ ให้โหลดหน้าใหม่');
   const name = f.getName(), src = SpreadsheetApp.openById(id), cfg = readCfg_(src); backup_('ย้อนข้อมูล');
-  const ss = book_(), swap = cfg.groups.map(function (g) { return g.id; }).concat(TAB.moves, TAB.cfg); swap.forEach(function (t) { if (!src.getSheetByName(t)) throw err_('bad_request', 'สำเนานี้ไม่ครบ ใช้ย้อนข้อมูลไม่ได้'); });
+  const ss = book_(), swap = cfg.groups.map(function (g) { return g.id; }).concat(TAB.moves, TAB.cfg); if (src.getSheetByName(TAB.files)) swap.push(TAB.files); swap.forEach(function (t) { if (!src.getSheetByName(t)) throw err_('bad_request', 'สำเนานี้ไม่ครบ ใช้ย้อนข้อมูลไม่ได้'); });
   swap.forEach(function (t) { const now = ss.getSheetByName(t), at = now ? now.getIndex() : ss.getNumSheets() + 1, nw = src.getSheetByName(t).copyTo(ss); if (now) ss.deleteSheet(now); nw.setName(t); ss.setActiveSheet(nw); ss.moveActiveSheet(Math.min(at, ss.getNumSheets())); if (t === TAB.cfg) nw.hideSheet(); });
   bump_(); log_(u, 'ย้อนข้อมูล', name); return name;
 }
@@ -410,7 +468,7 @@ function tidy_(D) {
   const seen = {}; let n = 0;
   D.recs.forEach(function (x) {
     const T = D.tabs[x.g];
-    if (!x.id || seen[x.id]) { x.id = newId_(); x.moves = []; x.t0 = ''; setText_(T.sh.getRange(x.row, T.c.id + 1), x.id); n++; } seen[x.id] = 1;
+    if (!x.id || seen[x.id]) { x.id = newId_(); x.moves = []; x.files = []; x.t0 = ''; setText_(T.sh.getRange(x.row, T.c.id + 1), x.id); n++; } seen[x.id] = 1;
     if (x.movedCell && x.date && x.movedCell !== when_(x)) { if (!x.moves.length) x.t0 = x.time; x.moves.push({ to: x.movedCell, time: x.time, why: '', who: 'แก้ในชีต', at: at_(Date.now()), due0: '', due1: '' }); writeMoves_(D, x); n++; }
   });
   return n;
