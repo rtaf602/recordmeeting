@@ -135,8 +135,7 @@ $('cancel').onclick=()=>$('dlg').close();$('dlg').onclose=()=>edit=null;$('dlg')
 const HK={move:'เลื่อน หรือเปลี่ยนเวลา สถานที่',got:'ได้รับสรุปประชุมแล้ว'},clk=t=>{const d=new Date(t),v=p2(d.getHours())+':'+p2(d.getMinutes())+' น.';return iso(d)==today()?v:th(iso(d))+' '+v},toL=to=>to.map(v=>({admin:'Admin',att:'ผู้เข้าประชุม',team:'รายชื่อประจำทุกคน'}[v]||v.slice(2))).join(', ');
 // ตรวจก่อนบันทึก: สรุปที่พิมพ์ + เลือกเวลาส่งอีเมล (mail = {what, to} ถ้าการบันทึกนี้มีอีเมล)  คืน 'later' | 'now' | 'save' | 'drop' (ไม่บันทึก) | 'back'
 const review=async(h,html,mail,hr,back=true)=>{const w=mail&&hr>0,p=ask(h,html+(mail?`<div class="rvm"><b>อีเมลแจ้งเตือน: ${mail.what}</b><p>ส่งถึง ${esc(mail.to)}</p><p class="why">${w?`ส่งทีหลังยังแก้ไขได้ อีเมลใช้ข้อมูลล่าสุดและรวมไว้ในฉบับเดียว`:'ส่งทันทีหลังบันทึก'}</p></div>`:''),[...(back?[['back','ย้อนกลับไปแก้ไข']]:[]),['drop','ยกเลิก ไม่บันทึก','red'],...(w?[['later',`บันทึก และส่งในอีก ${hr} ชม. (${clk(Date.now()+hr*36e5).slice(-8)})\nช่วยลดโควตาส่งเมล หากมีแก้ไขภายหลัง`],['now','บันทึก และส่งเลย']]:[['save','บันทึก','solid']])]);
- // มีฟอร์มที่พิมพ์ไว้: กดยกเลิกต้องยืนยันอีกครั้ง
- if(back){const f=$('askf').onclick;$('askf').onclick=e=>{const b=e.target;if(b.dataset.a=='drop'&&b.dataset.ok!='1'){b.dataset.ok='1';b.textContent='กดอีกครั้งเพื่อทิ้งที่พิมพ์ไว้';return}f(e)}}$('askf').className='foot rvf';$('askb').scrollTop=0;return await p||'back'};
+ $('askf').className='foot rvf';$('askb').scrollTop=0;return await p||'back'};
 const mailTo=k=>{const n=s.cfg.ntf[k];return s.cfg.wait!==undefined&&n.on&&n.to.length?{what:HK[k],to:toL(n.to)}:null};
 async function sendHeld(t,id){const r=await work(()=>call('sendHeld',{t,id}),'กำลังส่งอีเมล…');if(!r)return;take(r);render();if(s.tab=='o')window.ORD.draw();toast(r.n?'ส่งอีเมลแล้ว':'ไม่มีอีเมลที่ต้องส่ง')}
 // หลังบันทึก: เลือกส่งเลยไว้ = ส่ง  ไม่ได้ถามไว้แต่มีอีเมลรออยู่ = บอกเวลาที่จะส่ง
