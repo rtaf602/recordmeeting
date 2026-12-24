@@ -7,5 +7,7 @@
 - ห้ามทำแถบย้อนกลับเอง ใช้ `/app/back.js`
 - ลบ = ซ่อน กู้คืนได้ และเฉพาะ Admin
 - หาคอลัมน์จากชื่อหัวตาราง หาแถวจากรหัส ห้ามอ้างเลขคอลัมน์
+- ทุกครั้งที่นำของใหม่ขึ้นเว็บ เพิ่มรุ่นบนสุดใน `assets/versions.js` (เว้นวันที่ไว้ หน้าเว็บใช้เวลาที่ขึ้นเว็บจริง) และเติมวันที่จริงของรุ่นก่อนหน้า ของที่ยังไม่ขึ้นเว็บไม่ใส่
+- `assets/orders.js` โหลดก่อน `app.js` และอยู่ใน shadow root ใช้ของร่วมผ่าน `window.MEET`
 - แก้ `assets/*` แล้วเพิ่มเลข `?v=` ใน `index.html`
-- ก่อน push: `node test/api.mjs` และ `python3 test/browser.py` ต้องผ่าน (ต้องมี repo `eadmin` และ `app` วางข้างกัน หรือกำหนด `EADMIN_DIR` `APP_DIR`) ทดสอบส่งออกไฟล์ต้องกำหนด `EXCELJS` และ `PDFMAKE`
+- ก่อน push: `node test/api.mjs` และ `python3 test/browser.py` ต้องผ่าน (ต้องมี repo `eadmin` และ `app` วางข้างกัน หรือกำหนด `EADMIN_DIR` `APP_DIR`) ทดสอบส่งออกไฟล์ต้องกำหนด `EXCELJS` `PDFMAKE` และ `PDFJS` (โฟลเดอร์ build ของ pdfjs-dist 3.11.174)

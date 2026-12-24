@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="assets/app.css?v=10">
+<link rel="stylesheet" href="assets/app.css?v=11">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="gd" gradientUnits="userSpaceOnUse" x1="8" y1="6" x2="56" y2="58"><stop stop-color="#eed6a3"/><stop offset=".55" stop-color="#bd9148"/><stop offset="1" stop-color="#eed6a3"/></linearGradient>
@@ -19,12 +19,16 @@
 <!-- แสดงจนกว่าจะรู้ว่าเข้ามาจากหน้ารวม เข้าสู่ระบบแล้ว และมีสิทธิ์ -->
 <div id="lock" class="gate"><div class="panel"><svg class="crest" aria-hidden="true"><use href="#crest"/></svg><h1 id="lockh">บันทึกการประชุม</h1><p id="lockp" role="status">กำลังตรวจสิทธิ์…</p><button class="btn solid" id="tohub" type="button" hidden>ไปที่ศูนย์รวมระบบ</button></div></div>
 <div id="sys" hidden>
+<nav class="wrap" id="nv" aria-label="หน้า"><button type="button" id="nv1" aria-pressed="true">บันทึกการประชุม</button><button type="button" id="nv2" aria-pressed="false">สั่งการ <span>ค้าง <b id="nvc"></b></span></button><button type="button" id="nvv" aria-pressed="false"></button></nav>
 <main class="wrap" id="mainv"><div class="head"><div><h1>บันทึกการประชุม</h1><p id="who"></p></div><div class="hb"><button class="btn" id="gear" type="button">ตั้งค่า</button><button class="btn solid" id="add" type="button">เพิ่มการประชุม</button></div></div>
 <section class="panel" id="todo"></section>
 <div class="bar"><div class="seg" id="segs" role="group" aria-label="กลุ่มประชุม"></div><input id="q" type="search" placeholder="ค้นหาครั้งที่ ชื่อ หรือสถานที่" aria-label="ค้นหา"><button class="btn" id="ftog" type="button" aria-expanded="false" aria-controls="flt">ตัวกรอง</button></div>
 <div class="panel" id="flt"><label for="st">ผลการประชุม<select id="st"><option value="">ทั้งหมด</option><option value="รอประชุม">รอประชุม</option><option value="เรียบร้อย">เรียบร้อย</option><option value="เลื่อน">เลื่อน</option><option value="ยกเลิก">ยกเลิก</option></select></label><label for="fsl">สไลด์<select id="fsl"><option value="">ทั้งหมด</option><option value="wait">ยังไม่ส่ง</option><option value="เรียบร้อย">ส่งแล้ว</option></select></label><label for="fsu">สรุปประชุม<select id="fsu"><option value="">ทั้งหมด</option><option value="wait">ยังไม่ได้รับ</option><option value="got">ได้รับแล้ว</option><option value="nodate">ได้รับแล้ว ยังไม่ใส่วันที่</option></select></label><label for="fp">ผู้เข้าประชุม<select id="fp"><option value="">ทั้งหมด</option></select></label><label for="fm">เดือน<select id="fm"><option value="">ทั้งหมด</option></select></label></div>
-<div id="cnt"><span role="status"></span><button type="button" id="clr">ล้างตัวกรอง</button><div id="exp" class="hb"><button class="btn" id="xls" type="button">ส่งออก Excel</button><button class="btn" id="pdf" type="button">ส่งออก PDF</button></div></div>
+<div id="hq" role="status" hidden></div>
+<div id="cnt"><span role="status"></span><button type="button" id="clr">ล้างตัวกรอง</button><div id="exp" class="hb"><button class="btn" id="xls" type="button">ส่งออก Excel</button><button class="btn" id="pdf" type="button">ดูตัวอย่าง PDF</button></div></div>
 <div id="list"></div></main>
+<div id="ov" hidden></div>
+<main class="wrap" id="verv" hidden></main>
 <main class="wrap" id="setv" hidden></main></div>
 <div id="sbar" hidden><div class="wrap"><span id="sbn" role="status"></span><button class="btn" id="sbx" type="button">ยกเลิก</button><button class="btn solid" id="sbs" type="button">บันทึก</button></div></div>
 <div id="toast" role="status" hidden><span></span><button type="button" hidden>เลิกทำ</button></div>
@@ -65,7 +69,10 @@
 <script src="/eadmin/assets/config.js"></script>
 <script src="/eadmin/assets/app.js"></script>
 <script src="config.js?v=2"></script>
-<script src="assets/app.js?v=14"></script>
+<script src="assets/versions.js?v=1"></script>
+<script src="assets/preview.js?v=1"></script>
+<script src="assets/orders.js?v=1"></script>
+<script src="assets/app.js?v=15"></script>
 <!-- แถบ OPS 602 ด้านบน (repo app) ห้ามถอด -->
 <script src="/app/back.js" defer></script>
 </body>

@@ -6,6 +6,7 @@
  * - ใครเข้าได้และทำอะไรได้ ตัดสินโดยระบบ Login กลาง (repo eadmin) ทุกคำขอ: หน้าเว็บส่ง "บัตรผ่าน" (pass) มา ที่นี่ถาม web.check
  *   Viewer ดูได้ / Editor เพิ่มและแก้ได้ / Admin ลบ กู้คืน และตั้งค่าได้ การซ่อนปุ่มในหน้าเว็บเป็นแค่ความสะดวก
  * - ข้อมูลอยู่ในชีตที่คนอ่านและแก้เองได้ หาคอลัมน์จากชื่อหัวตาราง และหาแถวจากคอลัมน์ "รหัส" จึงแทรกหรือสลับได้
+ * - แท็บ "สั่งการ" เก็บข้อสั่งการของแต่ละประชุม Viewer ดูได้ Editor เพิ่มและแก้ได้ Admin ลบได้
  * - ทุก 15 นาที (tick): ใส่รหัสให้แถวใหม่ที่คนพิมพ์ในชีต ลงผลประชุมอัตโนมัติ ส่งอีเมลเตือน และทำสำเนารายวัน
  */
 
@@ -18,6 +19,7 @@ const SETUP = {
   // สำเนาไฟล์สรุปประชุม: ไฟล์ที่ลงโฟลเดอร์ from ถูกคัดลอกไป to ภายใน 15 นาที เช่น [{ from: 'ลิงก์โฟลเดอร์ประชุม', to: 'ลิงก์โฟลเดอร์สำรอง' }]
   mirror: [],
   team: [],           // (ครั้งแรกเท่านั้น) รายชื่อประจำ เช่น ['น.ต.สมชาย ใจดี'] เพิ่มทีหลังในหน้าตั้งค่าได้
+  ordTo: [],          // ผู้รับอีเมล "มีสั่งการใหม่" และ "สรุปข้อค้าง" นอกจาก Admin เช่น ['น.ต.สมชาย ใจดี'] ใช้จนกว่าจะมีการบันทึกในหน้าตั้งค่า
 };
 
 const CFG = {
@@ -39,12 +41,13 @@ const COLS = {
   id: ['รหัส'], touch: ['แก้ล่าสุดเมื่อ'], by: ['แก้โดย'], auto: ['ลงผลอัตโนมัติ'], del: ['ลบเมื่อ'],
 };
 const NEED = ['name', 'date', 'res', 'sum', 'got', 'ppl', 'note'], SYS = ['id', 'touch', 'by', 'auto', 'del'], SLIDE = ['due', 'slide', 'sent'];
-const TAB = { moves: 'ประวัติการเลื่อน', cfg: 'ระบบ (ห้ามแก้)', slog: 'ประวัติการตั้งค่า', use: 'ประวัติการใช้งาน', mail: 'อีเมลที่ส่งแล้ว', files: 'ไฟล์ประชุม', fh: 'ประวัติไฟล์' };
+const TAB = { moves: 'ประวัติการเลื่อน', cfg: 'ระบบ (ห้ามแก้)', slog: 'ประวัติการตั้งค่า', use: 'ประวัติการใช้งาน', mail: 'อีเมลที่ส่งแล้ว', files: 'ไฟล์ประชุม', fh: 'ประวัติไฟล์', ord: 'สั่งการ', oh: 'ประวัติสั่งการ' };
 const HEAD = {
   moves: ['กลุ่ม', 'ชื่อประชุม', 'เลื่อนครั้งที่', 'จากวันที่', 'เวลาเดิม', 'เป็นวันที่', 'เวลาใหม่', 'เหตุผล', 'ผู้บันทึก', 'บันทึกเมื่อ', 'กำหนดส่งสไลด์เดิม', 'กำหนดส่งสไลด์ใหม่', 'รหัส'],
   cfg: ['คีย์', 'ค่า'], slog: ['เมื่อ', 'ผู้แก้', 'รายการ'], use: ['เมื่อ', 'ผู้ใช้', 'สิทธิ์', 'การกระทำ', 'รายการ'], mail: ['เมื่อ', 'เรื่อง', 'คีย์', 'ถึง', 'ผล'],
   files: ['รหัส', 'ชื่อประชุม', 'ชื่อไฟล์', 'ลิงก์', 'สถานะ', 'ผู้ใส่', 'ใส่เมื่อ', 'รหัสฉบับ'],
   fh: ['เมื่อ', 'รหัส', 'ชื่อประชุม', 'การกระทำ', 'ชื่อไฟล์', 'ฉบับที่', 'ผู้ทำ', 'สิทธิ์'],
+  oh: ['เมื่อ', 'รหัส', 'การประชุม', 'ข้อ', 'รายการ', 'ผู้ทำ', 'สิทธิ์'],
 };
 
 /* =========================== HTTP =========================== */
@@ -75,9 +78,17 @@ const API = {
   save: function (r, u) {
     editor_(u);
     const res = lock_(function () { return save_(r, u); });
-    if (res.ev) notify_(res.ev, res.rec, res.cfg);
-    return Object.assign({ ok: true, ver: ver_(), me: me_(u), conflict: res.conflict || null, id: res.rec ? res.rec.id : '' }, res.conflict ? {} : view_(load_()));
+    const ask = !res.conflict && hold_(res);
+    return Object.assign({ ok: true, ask: ask, ver: ver_(), me: me_(u), conflict: res.conflict || null, id: res.rec ? res.rec.id : '' }, res.conflict ? {} : view_(load_()));
   },
+  // ส่งอีเมลที่รออยู่ของประชุมนี้เลย (Editor ขึ้นไป) t: m = ประชุม, o = สั่งการ
+  sendHeld: function (r, u) { editor_(u); const n = heldMails_((r.t === 'o' ? OQ : HQ) + String(r.id || '-')); return Object.assign({ ok: true, n: n, ver: ver_() }, view_(load_())); },
+  // สั่งการ: เพิ่มได้หลายข้อในครั้งเดียว
+  ordAdd: function (r, u) { editor_(u); return ordDone_(lock_(function () { return ordAdd_(r, u); })); },
+  ordSave: function (r, u) { editor_(u); const o = lock_(function () { return ordSave_(r, u); }); return o.conflict ? Object.assign({ ok: true, conflict: o.conflict, ver: ver_() }, view_(load_())) : ordDone_(o); },
+  ordDel: function (r, u) { admin_(u); ordMark_(r.id, u, true); return Object.assign({ ok: true, ver: ver_() }, view_(load_())); },
+  ordUndel: function (r, u) { admin_(u); const n = ordMark_(r.id, u, false); tellAdmins_('set', { who: u, L: ['[สั่งการ] กู้คืนข้อที่ลบ: ' + n] }); return Object.assign({ ok: true, ver: ver_() }, view_(load_())); },
+  ordHist: function (r, u) { editor_(u); const id = String(r.id || ''), sh = book_().getSheetByName(TAB.oh); if (!id || !sh || sh.getLastRow() < 2) return { ok: true, hist: [] }; return { ok: true, hist: sh.getRange(2, 1, sh.getLastRow() - 1, HEAD.oh.length).getValues().filter(function (q) { return String(q[1]) === id; }).reverse().slice(0, 60).map(function (q) { return { at: String(q[0]), what: String(q[4]), who: String(q[5]) }; }) }; },
   del: function (r, u) { admin_(u); return mark_(r.id, u, true); },
   undel: function (r, u) {
     admin_(u); const out = mark_(r.id, u, false);
@@ -86,7 +97,7 @@ const API = {
   // ข้อมูลสำหรับหน้าตั้งค่า
   admin: function (r, u) {
     admin_(u); const D = load_();
-    return { ok: true, deleted: D.recs.filter(function (x) { return x.del; }).map(pub_), backups: backups_(), slog: tail_(TAB.slog, 30), plan: plan_(D) };
+    return { ok: true, deleted: D.recs.filter(function (x) { return x.del; }).map(pub_), backups: backups_(), slog: tail_(TAB.slog, 30), plan: plan_(D), ordDel: ords_(D).filter(function (o) { return o.del; }).map(function (o) { return Object.assign(pubOrd_(o), { name: o.rec.name, when: at_(o.del) }); }).reverse() };
   },
   cfg: function (r, u) {
     admin_(u);
@@ -115,6 +126,7 @@ const API = {
   },
   preview: function (r, u) {
     admin_(u); const D = load_(), cfg = cleanCfg_(r.cfg, D.cfg);
+    if (r.ord) return { ok: true, mail: ordSample_(OTOP.some(function (t) { return t[0] === r.k; }) ? r.k : 'odue', D, cfg.ord), plan: ordPlan_(D, cfg.ord).map(function (p) { return { day: p.day, k: p.k, n: p.L.length, names: p.L.map(function (o) { return o.rec.name; }).filter(function (v, i, a) { return a.indexOf(v) === i; }), to: toText_(cfg.ord.ntf[p.k]) }; }) };
     return { ok: true, mail: sample_(String(r.k), D, cfg, u), plan: plan_({ cfg: cfg, recs: D.recs }) };
   },
   // เปิดไฟล์สรุปประชุมผ่านเว็บ (Viewer ขึ้นไป): ไม่ต้องแชร์ใน Drive ส่งเฉพาะไฟล์ของประชุมที่ยังไม่ถูกลบ และอยู่ในโฟลเดอร์ประชุม
@@ -307,6 +319,7 @@ function readCfg_(ss) {
   const sh = ss.getSheetByName(TAB.cfg), row = sh && sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().filter(function (r) { return r[0] === 'cfg'; })[0] : null;
   if (!row) throw err_('not_ready', 'ไม่พบการตั้งค่าในแท็บ "' + TAB.cfg + '" ให้ Run setup');
   const cfg = JSON.parse(row[1]), first = firstNtf_(); TOPICS.forEach(function (t) { if (!cfg.ntf[t[0]]) cfg.ntf[t[0]] = first[t[0]]; });      // เรื่องแจ้งเตือนที่เพิ่มภายหลัง
+  if (cfg.wait === undefined) cfg.wait = 2; if (!cfg.ord) cfg.ord = firstOrd_();
   return cfg;
 }
 function writeCfg_(ss, cfg) { ss.getSheetByName(TAB.cfg).getRange(2, 1, 1, 2).setValues([['cfg', JSON.stringify(cfg)]]); }
@@ -344,7 +357,7 @@ function load_() {
 function pubFile_(q) { return { id: q.id, name: q.name, who: q.who, at: q.at, n: q.vers.length + 1, old: q.vers.map(function (v, i) { return { n: i + 1, who: v.who, at: v.at }; }).reverse() }; }
 function pub_(x) { const o = Object.assign({}, x); delete o.row; delete o.movedCell; delete o.cells; delete o.nameLink; o.main = x.main ? pubFile_(x.main) : null; o.files = x.files.map(pubFile_); return o; }
 // ฉบับเก่าของไฟล์ส่งให้เฉพาะ Editor ขึ้นไป (คำสั่งอื่นที่เรียกโดยไม่ส่ง u ผ่าน editor_ หรือ admin_ มาแล้ว)
-function view_(D, u) { const see = !u || u.role === 'Admin' || u.role === 'Editor'; return { recs: D.recs.filter(function (x) { return !x.del && x.id && x.date; }).map(function (x) { const o = pub_(x); if (!see) { if (o.main) o.main.old = []; o.files.forEach(function (f) { f.old = []; }); } return o; }), cfg: D.cfg }; }
+function view_(D, u) { const see = !u || u.role === 'Admin' || u.role === 'Editor'; return { recs: D.recs.filter(function (x) { return !x.del && x.id && x.date; }).map(function (x) { const o = pub_(x); if (!see) { if (o.main) o.main.old = []; o.files.forEach(function (f) { f.old = []; }); } return o; }), cfg: D.cfg, orders: liveOrds_(D).map(pubOrd_), held: see ? held_(D) : [] }; }
 
 /* =========================== เขียนชีต =========================== */
 function lock_(fn) { const l = LockService.getScriptLock(); if (!l.tryLock(28000)) throw err_('busy', 'มีคนกำลังบันทึกอยู่ ลองใหม่อีกครั้ง'); try { const out = fn(); SpreadsheetApp.flush(); return out; } finally { l.releaseLock(); } }
@@ -460,7 +473,7 @@ function save_(r, u) {
   if ((cur ? cur.link : '') !== x.link) fileLog_(u, x, !x.link ? 'เอาลิงก์ออก' : cur && cur.link ? 'เปลี่ยนลิงก์' : 'ใส่ลิงก์', x.link || (cur && cur.main && cur.main.name) || (cur ? cur.link : ''), '');
   bump_(); log_(u, moved ? 'เลื่อน' : cur ? 'แก้ไข' : 'เพิ่ม', x.name + (cur ? ' (' + ch.map(function (k) { return k === 'moves' ? 'การเลื่อน' : k === 'g' ? 'กลุ่ม' : k === 'link' ? 'ไฟล์' : COLS[k][0]; }).join(', ') + ')' : ''));
   const ev = moved || (cur && ((cur.time && ch.indexOf('time') >= 0) || (cur.place && ch.indexOf('place') >= 0))) ? 'move' : cur && x.sum === 'got' && cur.sum !== 'got' ? 'got' : '';
-  return { rec: x, cfg: D.cfg, ev: ev };
+  return { rec: x, cfg: D.cfg, ev: ev, chg: true, old: cur ? heldKey_(cur) : '' };
 }
 function mark_(id, u, del) {
   const name = lock_(function () {
@@ -481,18 +494,20 @@ function cleanCfg_(n, old) {
   const c = { team: uniq((n.team || []).slice(0, 80).map(function (p) { return { r: s(p.r, 20), n: s(p.n, 120) }; }), function (p) { return p.n; }), st: uniq(BASE_ST.concat((n.st || []).map(function (x) { return s(x, 60); })), function (x) { return x; }).slice(0, 20), places: uniq((n.places || []).map(function (x) { return s(x, 200); }), function (x) { return x; }).slice(0, 60) };
   c.groups = uniq((n.groups || []).slice(0, 20).map(function (g) { const o = old.groups.filter(function (q) { return q.id === g.id; })[0]; if (o) return o; const nm = s(g.name, 60).replace(/[:\\\/?*\[\]']/g, ''); return { id: nm, name: nm, pre: 'ประชุม ' + nm + ' ครั้งที่', sl: !!g.sl, isNew: true }; }), function (g) { return g.id; }); need_(c.groups.length, 'ต้องมีกลุ่มประชุมอย่างน้อย 1 กลุ่ม');
   const a = n.auto || {}; c.auto = { on: !!a.on, h: Object.prototype.hasOwnProperty.call(AUTO_H, a.h) ? String(a.h) : '2' };
+  c.wait = int_(n.wait, 0, 24, 2); c.ord = cleanOrdCfg_(n.ord, old.ord || firstOrd_());
   c.ntf = {}; TOPICS.forEach(function (t) { const k = t[0], q = (n.ntf || {})[k] || firstNtf_()[k], o = { on: !!q.on, to: uniq((q.to || []).map(function (x) { return s(x, 130); }), function (x) { return x; }).filter(function (x) { return /^(admin|att|team|p:.+)$/.test(x) && !(k === 'err' && (x === 'att' || x === 'team')); }).slice(0, 60) }; if (t[2]) { o.days = Math.min(30, Math.max(0, Math.round(Number(q.days)) || 0)); o.onday = !!q.onday; } if (k === 'got') o.att = !!q.att; c.ntf[k] = o; });
   return c;
 }
 function toText_(n) { return n.to.map(function (k) { return { admin: 'Admin', att: 'ผู้เข้าประชุม', team: 'รายชื่อประจำทุกคน' }[k] || k.slice(2); }).join(', '); }
 function cfgDiff_(a, b) {
   const L = [], ad = function (x, y, k, l) { const has = function (z, v) { return z.some(function (o) { return k(o) === k(v); }); }; y.forEach(function (v) { if (!has(x, v)) L.push('เพิ่ม' + l + ': ' + k(v)); }); x.forEach(function (v) { if (!has(y, v)) L.push('เอา' + l + 'ออก: ' + k(v)); }); }, id = function (x) { return x; }, nm = function (p) { return p.n; };
+  if (a.wait !== b.wait) L.push('รอก่อนส่งอีเมล: ' + a.wait + ' เป็น ' + b.wait + ' ชั่วโมง');
   ad(a.team, b.team, nm, 'รายชื่อประจำ'); b.team.forEach(function (p) { const o = a.team.filter(function (x) { return x.n === p.n; })[0]; if (o && o.r !== p.r) L.push('เปลี่ยนยศ ' + p.n + ': ' + o.r + ' เป็น ' + p.r); });
   const both = function (x, y) { return x.filter(function (p) { return y.some(function (q) { return q.n === p.n; }); }).map(nm).join('|'); }; if (both(a.team, b.team) !== both(b.team, a.team)) L.push('เปลี่ยนลำดับรายชื่อประจำ');
   ad(a.groups, b.groups, function (g) { return g.name; }, 'กลุ่มประชุม'); ad(a.st, b.st, id, 'ตัวเลือกผลการประชุม'); ad(a.places, b.places, id, 'สถานที่ประชุม');
   const au = function (z) { return z.auto.on ? 'เปิด ' + AUTO_H[z.auto.h] : 'ปิด'; }; if (au(a) !== au(b)) L.push('ลงผลประชุมอัตโนมัติ: ' + au(a) + ' เป็น ' + au(b));
   TOPICS.forEach(function (t) { const o = a.ntf[t[0]], n = b.ntf[t[0]], l = '"' + t[1] + '"'; if (o.on !== n.on) L.push('แจ้งเตือน ' + l + ': ' + (n.on ? 'เปิด' : 'ปิด')); if (o.days !== n.days) L.push('แจ้งเตือน ' + l + ': ล่วงหน้า ' + o.days + ' เป็น ' + n.days + ' วัน'); if (o.onday !== n.onday) L.push('แจ้งเตือน ' + l + ': ' + (n.onday ? 'เตือนซ้ำ' : 'ไม่เตือนซ้ำ') + 'ในวันนั้น'); if (!!o.att !== !!n.att) L.push(l + ': ' + (n.att ? 'แนบ' : 'ไม่แนบ') + 'ไฟล์สรุปไปกับอีเมล'); if (o.to.slice().sort().join() !== n.to.slice().sort().join()) L.push('ผู้รับ ' + l + ': ' + (toText_(o) || 'ไม่มี') + ' เป็น ' + (toText_(n) || 'ไม่มี')); });
-  return L;
+  return L.concat(ordDiff_(a.ord, b.ord));
 }
 function saveCfg_(r, u) {
   const D = load_(), old = D.cfg; if (!eq_(cleanCfg_(r.was, old), cleanCfg_(old, old))) throw err_('conflict', 'มี Admin อีกคนแก้การตั้งค่าไปแล้ว ให้โหลดหน้าใหม่แล้วแก้อีกครั้ง');
@@ -524,7 +539,7 @@ function backups_() { return copies_(MARK.edit).concat(copies_(MARK.daily)).map(
 function restore_(id, u) {
   const f = copies_(MARK.edit).concat(copies_(MARK.daily)).filter(function (x) { return x.getId() === id; })[0]; if (!f) throw err_('not_found', 'ไม่พบสำเนานี้ ให้โหลดหน้าใหม่');
   const name = f.getName(), src = SpreadsheetApp.openById(id), cfg = readCfg_(src); backup_('ย้อนข้อมูล');
-  const ss = book_(), swap = cfg.groups.map(function (g) { return g.id; }).concat(TAB.moves, TAB.cfg); if (src.getSheetByName(TAB.files)) swap.push(TAB.files); swap.forEach(function (t) { if (!src.getSheetByName(t)) throw err_('bad_request', 'สำเนานี้ไม่ครบ ใช้ย้อนข้อมูลไม่ได้'); });
+  const ss = book_(), swap = cfg.groups.map(function (g) { return g.id; }).concat(TAB.moves, TAB.cfg); [TAB.files, TAB.ord].forEach(function (k) { if (src.getSheetByName(k)) swap.push(k); }); swap.forEach(function (t) { if (!src.getSheetByName(t)) throw err_('bad_request', 'สำเนานี้ไม่ครบ ใช้ย้อนข้อมูลไม่ได้'); });
   swap.forEach(function (t) { const now = ss.getSheetByName(t), at = now ? now.getIndex() : ss.getNumSheets() + 1, nw = src.getSheetByName(t).copyTo(ss); if (now) ss.deleteSheet(now); nw.setName(t); ss.setActiveSheet(nw); ss.moveActiveSheet(Math.min(at, ss.getNumSheets())); if (t === TAB.cfg) nw.hideSheet(); });
   bump_(); log_(u, 'ย้อนข้อมูล', name); return name;
 }
@@ -548,8 +563,9 @@ function onSheetEdit() { bump_(); }                                             
 function tick() {
   try { mirror_(); } catch (e) { trouble_('สำรองไฟล์สรุปประชุมไม่สำเร็จ', e); }
   try {
-    lock_(function () { let D = load_(); const old = Object.keys(D.tabs).some(function (g) { return !D.tabs[g].c.files.length; }); if (old) backup_('เพิ่มช่องไฟล์ในชีต'); let n = tidy_(D); SpreadsheetApp.flush(); n += syncFiles_(); D = load_(); if (n + autoDone_(D)) bump_(); });
-    fileMails_(); years_(); reminders_(load_());
+    let D2;
+    lock_(function () { let D = load_(); const old = Object.keys(D.tabs).some(function (g) { return !D.tabs[g].c.files.length; }); if (old) backup_('เพิ่มช่องไฟล์ในชีต'); let n = tidy_(D); SpreadsheetApp.flush(); n += syncFiles_(); D = load_(); if (n + autoDone_(D) + ordTidy_(D)) bump_(); });
+    fileMails_(); heldMails_(); years_(); D2 = load_(); reminders_(D2); ordReminders_(D2);
     const d = today_(); if (prop_('DAILY') !== d && Number(Utilities.formatDate(new Date(), CFG.TZ, 'H')) >= 1) { copy_(stamp_() + ' สำเนารายวัน', MARK.daily, CFG.DAILY); setProp_('DAILY', d); }
   } catch (e) { trouble_(e && e.code === 'sheet_broken' ? 'หัวตารางในชีตไม่ครบ' : 'งานอัตโนมัติทำไม่สำเร็จ', e); }
 }
@@ -642,6 +658,177 @@ function sample_(k, D, cfg, u) {
   if (k === 'due' && !x.due) x.due = addDays_(when_(x), -7); if (k === 'move' && !x.moves.length) x.moves = [{ to: addDays_(x.date, 7), why: 'ตัวอย่าง', due0: x.due, due1: x.due ? addDays_(x.due, 7) : '' }];
   const p = { rank: 'น.ต.', name: 'ตัวอย่าง ทดสอบ', old: 'old.address@example.com', now: 'new.address@example.com' }, m = compose_(k, { x: x, cfg: cfg, left: (cfg.ntf[k] || {}).days, sample: true, who: u, p: p, L: ['แจ้งเตือน "ถึงกำหนดส่งสไลด์": ล่วงหน้า 3 เป็น 5 วัน'], what: 'สำรองข้อมูลไม่สำเร็จ', detail: 'ตัวอย่างข้อความ', name: 'เอกสารแนบ.pdf', q: { n: 2, L: [{ name: 'เอกสารแนบ.pdf', rep: 0, who: who_(u), at: Date.now() }, { name: 'สรุปประชุม.pdf', rep: 1, who: who_(u), at: Date.now() }] } });
   return { to: { set: 'Admin ทุกคน', fout: 'Admin ทุกคน', mnew: 'Admin ทุกคน', mold: 'อีเมลเดิมของเจ้าของ' }[k] || toText_(cfg.ntf[k]) || 'ยังไม่ได้เลือกผู้รับ', subject: m.subject, html: m.html, fname: m.fname };
+}
+
+/* =========================== สั่งการจากการประชุม =========================== */
+// แท็บ "สั่งการ" แถวละ 1 ข้อ แก้ข้อความ สถานะ และผลในชีตเองได้ หาคอลัมน์จากหัวตาราง หาแถวจาก "รหัส" แถวที่ไม่มีรหัสระบบไม่อ่าน
+const OC = { g: 'กลุ่ม', name: 'การประชุม', d: 'วันที่ประชุม', no: 'ข้อ', c: 'ผู้สั่งการ', x: 'เรื่องสั่งการ', u: 'ผู้ปฏิบัติ', s: 'สถานะ', du: 'กำหนดเสร็จ', r: 'ผลการปฏิบัติ', add: 'เพิ่มโดย', by: 'แก้โดย', at: 'แก้ล่าสุดเมื่อ', del: 'ลบเมื่อ', m: 'รหัสประชุม', id: 'รหัส' };
+const OS_WAIT = 'อยู่ระหว่างดำเนินการ', OS_DONE = 'ดำเนินการเรียบร้อย', OUNITS = ['ฝูง.602', 'ฝูงบิน บน.6', 'นขต.บน.6'], OKEYS = ['m', 'c', 'x', 'u', 's', 'du', 'r'];
+const OTOP = [['onew', 'มีสั่งการใหม่'], ['odue', 'ใกล้ครบกำหนด'], ['olate', 'เลยกำหนดแล้วยังไม่เสร็จ'], ['odone', 'ดำเนินการเรียบร้อยแล้ว'], ['osum', 'สรุปข้อค้างประจำสัปดาห์']];
+function units_(v) { const seen = {}; return String(v || '').split(/[\n,]+/).map(function (q) { return q.trim().slice(0, 60); }).filter(function (q) { if (!q || seen[q]) return false; seen[q] = 1; return true; }).slice(0, 12); }
+function ocols_(sh) {
+  const h = sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getValues()[0].map(function (v) { return String(v).split('\n')[0].trim(); }), c = {}, miss = [];
+  Object.keys(OC).forEach(function (k) { c[k] = h.indexOf(OC[k]); if (c[k] < 0) miss.push(OC[k]); });
+  if (miss.length) throw err_('sheet_broken', 'แท็บ "' + TAB.ord + '" ไม่มีหัวตาราง: ' + miss.join(', ') + ' ให้แจ้ง Admin'); return c;
+}
+// ทุกข้อของประชุมที่ยังไม่ถูกลบ เรียงตามแถวในชีต  o.rec = ประชุมของข้อนั้น
+function ords_(D) {
+  if (D.ord) return D.ord; const sh = D.ss.getSheetByName(TAB.ord); D.ord = []; if (!sh || sh.getLastRow() < 2) return D.ord;
+  const c = ocols_(sh), by = {}; D.recs.forEach(function (x) { if (x.id && !x.del) by[x.id] = x; });
+  sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).getValues().forEach(function (r, i) {
+    const t = function (k) { return String(r[c[k]] === null || r[c[k]] === undefined ? '' : r[c[k]]).trim(); }, rec = by[t('m')]; if (!t('id') || !rec) return;
+    D.ord.push({ id: t('id'), m: t('m'), no: Number(t('no')) || 0, c: t('c'), x: t('x'), u: units_(t('u')).join(', '), s: t('s') || OS_WAIT, du: readDate_(r[c.du]), r: t('r'), by: t('by'), at: t('at'), del: Number(t('del')) || 0, row: i + 2, rec: rec, old: t('name') !== rec.name || t('g') !== rec.g || t('d') !== th_(when_(rec)) });
+  });
+  return D.ord;
+}
+function pubOrd_(o) { const q = Object.assign({}, o); delete q.row; delete q.rec; delete q.old; return q; }
+function liveOrds_(D) { return ords_(D).filter(function (o) { return !o.del && o.rec.date; }); }
+function cleanOrd_(D, n) {
+  const s = function (v, m) { return String(v === null || v === undefined ? '' : v).trim().slice(0, m); }; n = n || {};
+  const o = { m: s(n.m, 60), c: s(n.c, 120).replace(/\s+/g, ' '), x: s(n.x, 2000), u: units_(n.u).join(', '), s: s(n.s, 40) || OS_WAIT, du: n.du || '', r: s(n.r, 1000) };
+  o.rec = D.recs.filter(function (x) { return x.id === o.m && !x.del && x.date; })[0]; if (!o.rec) throw err_('not_found', 'ไม่พบการประชุมนี้ ให้โหลดหน้าใหม่');
+  need_(o.c, 'ใส่ผู้สั่งการก่อน'); need_(o.x, 'พิมพ์เรื่องสั่งการก่อน'); need_(o.u, 'เลือกผู้ปฏิบัติก่อน'); need_(!o.du || isIso_(o.du), 'กำหนดเสร็จไม่ถูกต้อง'); return o;
+}
+function nextNo_(D, m) { return ords_(D).reduce(function (a, o) { return o.m === m ? Math.max(a, o.no) : a; }, 0) + 1; }      // นับข้อที่ลบด้วย เลขข้อเดิมจึงไม่เปลี่ยน
+function ordCells_(o) { return { g: o.rec.g, name: o.rec.name, d: th_(when_(o.rec)), no: o.no, c: o.c, x: o.x, u: units_(o.u).join('\n'), s: o.s, du: o.du ? th_(o.du) : '', r: o.r, add: o.add, by: o.by, at: o.at, del: o.del || '', m: o.m, id: o.id }; }
+function writeOrd_(sh, o, keys) { const c = ocols_(sh), v = ordCells_(o); keys.forEach(function (k) { setText_(sh.getRange(o.row, c[k] + 1), v[k]); }); }
+function ordTab_(ss) {
+  let sh = ss.getSheetByName(TAB.ord); if (sh) return sh;
+  const head = Object.keys(OC).map(function (k) { return OC[k]; }); sh = makeTab_(ss, TAB.ord, head); [90, 230, 120, 45, 140, 420, 140, 160, 120, 260].forEach(function (w, i) { sh.setColumnWidths(i + 1, 1, w); }); ['del', 'm', 'id'].forEach(function (k) { sh.hideColumns(head.indexOf(OC[k]) + 1); }); return sh;
+}
+function ordLog_(u, o, what) { append_(TAB.oh, HEAD.oh, [at_(Date.now()), o.id, o.rec.name, o.no, what, who_(u), u.role || '']); }
+function ordAdd_(r, u) {
+  const D = load_(), L = (Array.isArray(r.L) ? r.L : []).slice(0, 60).map(function (n) { return cleanOrd_(D, n); }); need_(L.length, 'พิมพ์เรื่องสั่งการก่อน');
+  backup_('เพิ่มสั่งการ ' + L.length + ' ข้อ ' + L[0].rec.name); const sh = ordTab_(D.ss), c = ocols_(sh), w = sh.getLastColumn(), no = {}, at = at_(Date.now());
+  const rows = L.map(function (o) { no[o.m] = no[o.m] ? no[o.m] + 1 : nextNo_(D, o.m); o.no = no[o.m]; o.id = 'S' + newId_().slice(1); o.add = o.by = who_(u); o.at = at; o.del = 0; const v = ordCells_(o), a = Array(w).fill(''); Object.keys(c).forEach(function (k) { a[c[k]] = text_(v[k]); }); return a; });
+  sh.getRange(room_(sh, rows.length), 1, rows.length, w).setNumberFormat('@').setValues(rows);
+  L.forEach(function (o) { ordLog_(u, o, 'เพิ่ม'); }); bump_(); log_(u, 'เพิ่มสั่งการ', L[0].rec.name + ' (' + L.length + ' ข้อ)');
+  return ordHold_(L.filter(function (o) { return ordMine_(o, D.cfg.ord); }).map(function (o) { return [o, 'onew']; }), D);
+}
+// หลังปล่อย lock: ส่งที่ต้องส่งทันที แล้วคืนข้อมูลล่าสุด
+function ordDone_(o) { ['onew', 'odone'].forEach(function (k) { const L = (o.now || []).filter(function (a) { return a[1] === k; }).map(function (a) { return a[0]; }), n = o.D.cfg.ord.ntf[k]; if (L.length && n.on && n.to.length) deliverO_(k, L, o.D.cfg, k + '|' + Date.now()); }); return Object.assign({ ok: true, ask: o.ask || '', ver: ver_() }, view_(load_())); }
+function ordSame_(a, b) { return OKEYS.every(function (k) { return String((a || {})[k] || '') === String(b[k] || ''); }); }
+function ordSave_(r, u) {
+  const D = load_(), cur = ords_(D).filter(function (o) { return o.id === String(r.id || ''); })[0]; if (!cur || cur.del) throw err_('not_found', 'ข้อนี้ถูกลบแล้ว ให้โหลดหน้าใหม่');
+  if (!ordSame_(r.was, cur)) return { conflict: pubOrd_(cur) };
+  const o = cleanOrd_(D, r.now), ch = OKEYS.filter(function (k) { return o[k] !== cur[k]; }); if (!ch.length) return { D: D };
+  backup_('แก้ไขสั่งการ ' + cur.rec.name + ' ข้อ ' + cur.no); Object.assign(o, { id: cur.id, row: cur.row, no: o.m === cur.m ? cur.no : nextNo_(D, o.m), by: who_(u), at: at_(Date.now()), del: 0 });
+  writeOrd_(D.ss.getSheetByName(TAB.ord), o, ch.concat('by', 'at', o.m === cur.m ? [] : ['g', 'name', 'd', 'no']));
+  const W = []; if (o.s !== cur.s) W.push('เปลี่ยนสถานะ ' + cur.s + ' เป็น ' + o.s); if (o.r !== cur.r) W.push('ผลการปฏิบัติ: ' + (o.r || 'ลบออก')); if (o.du !== cur.du) W.push('กำหนดเสร็จ: ' + (o.du ? th_(o.du) : 'ไม่มี'));
+  if (o.x !== cur.x) W.push('เรื่องสั่งการ เดิม: ' + cur.x); if (o.c !== cur.c) W.push('ผู้สั่งการ เดิม: ' + cur.c); if (o.u !== cur.u) W.push('ผู้ปฏิบัติ เดิม: ' + cur.u); if (o.m !== cur.m) W.push('ย้ายจาก ' + cur.rec.name + ' ข้อ ' + cur.no);
+  ordLog_(u, o, W.join(' / ')); bump_(); log_(u, 'แก้ไขสั่งการ', o.rec.name + ' ข้อ ' + o.no); D.ord = null;
+  return ordHold_([[o, o.s === OS_DONE && cur.s !== OS_DONE && ordMine_(o, D.cfg.ord) ? 'odone' : '', cur.m]], D);
+}
+function ordMark_(id, u, del) {
+  return lock_(function () {
+    const D = load_(), o = ords_(D).filter(function (q) { return q.id === String(id || ''); })[0]; if (!o || !!o.del === del) throw err_('not_found', 'ไม่พบข้อนี้ ให้โหลดหน้าใหม่');
+    const t = (del ? 'ลบ' : 'กู้คืน'), sh = D.ss.getSheetByName(TAB.ord); backup_(t + 'สั่งการ ' + o.rec.name + ' ข้อ ' + o.no); o.del = del ? Date.now() : 0; o.by = who_(u); o.at = at_(Date.now()); writeOrd_(sh, o, ['del', 'by', 'at']);
+    if (del) sh.hideRows(o.row); else sh.showRows(o.row); ordLog_(u, o, t); bump_(); log_(u, t + 'สั่งการ', o.rec.name + ' ข้อ ' + o.no); return o.rec.name + ' ข้อ ' + o.no;
+  });
+}
+// ชื่อ กลุ่ม และวันของประชุมในแท็บสั่งการ ให้ตรงกับรายการประชุม (เลื่อนหรือเปลี่ยนชื่อภายหลัง)
+function ordTidy_(D) { const L = ords_(D).filter(function (o) { return o.old && o.rec.date; }); if (L.length) { const sh = D.ss.getSheetByName(TAB.ord); L.forEach(function (o) { writeOrd_(sh, o, ['g', 'name', 'd']); }); } return L.length; }
+
+/* ---------- ตั้งค่าของสั่งการ (cfg.ord) ---------- */
+function firstOrd_() {
+  const P = (SETUP.ordTo || []).map(person_).filter(function (p) { return p.n; }).map(function (p) { return 'p:' + p.n; });
+  return { who: ['ผบ.บน.6', 'รอง ผบ.บน.6', 'เสธ.บน.6'], units: OUNITS.slice(), cts: ['รับทราบ'], watch: OUNITS.slice(), txt: true, wait: 2, ntf: { onew: { on: true, to: ['admin', 'att'].concat(P) }, odue: { on: true, days: 3, onday: true, to: ['admin', 'att'] }, olate: { on: true, every: 7, to: ['admin', 'att'] }, odone: { on: true, to: ['admin', 'att'] }, osum: { on: true, wd: 0, to: ['admin'].concat(P) } } };
+}
+function int_(v, a, b, d) { v = Math.round(Number(v)); return isNaN(v) ? d : Math.min(b, Math.max(a, v)); }
+function cleanOrdCfg_(n, F) {
+  n = n || F; const list = function (a, k) { return units_((Array.isArray(a) ? a : []).map(function (v) { return String(v).replace(/[\n,]+/g, ' '); }).slice(0, 12).join('\n')); };
+  const c = { who: list(n.who), units: units_(OUNITS.concat(list(n.units)).join('\n')), cts: list(n.cts).map(function (v) { return v.slice(0, 40); }).filter(function (v) { return v !== OS_WAIT && v !== OS_DONE; }), txt: !!n.txt, wait: int_(n.wait, 0, 24, 2), ntf: {} };
+  c.watch = c.units.concat('*').filter(function (v) { return (n.watch || []).indexOf(v) >= 0; });
+  OTOP.forEach(function (t) { const k = t[0], q = (n.ntf || {})[k] || F.ntf[k], seen = {}, o = { on: !!q.on, to: (q.to || []).map(function (v) { return String(v).trim().slice(0, 130); }).filter(function (v) { if (seen[v] || !/^(admin|att|team|p:.+)$/.test(v) || (k === 'osum' && v === 'att')) return false; seen[v] = 1; return true; }).slice(0, 60) }; if (k === 'odue') { o.days = int_(q.days, 0, 30, 3); o.onday = !!q.onday; } if (k === 'olate') o.every = int_(q.every, 1, 30, 7); if (k === 'osum') o.wd = int_(q.wd, 0, 6, 0); c.ntf[k] = o; });
+  return c;
+}
+function ordDiff_(a, b) {
+  const L = [], P = '[สั่งการ] ', nm = function (v) { return v === '*' ? 'หน่วยอื่นที่พิมพ์เอง' : v; }, ad = function (k, l) { b[k].forEach(function (v) { if (a[k].indexOf(v) < 0) L.push(P + 'เพิ่ม' + l + ': ' + nm(v)); }); a[k].forEach(function (v) { if (b[k].indexOf(v) < 0) L.push(P + 'เอา' + l + 'ออก: ' + nm(v)); }); };
+  ad('who', 'ผู้สั่งการ'); ad('units', 'ปุ่มผู้ปฏิบัติ'); ad('cts', 'สถานะที่กำหนดเอง'); ad('watch', 'หน่วยที่เตือนทางอีเมล'); if (!eq_(a.who, b.who) && !L.length) L.push(P + 'เปลี่ยนลำดับผู้สั่งการ');
+  if (a.wait !== b.wait) L.push(P + 'รอก่อนส่งอีเมล: ' + a.wait + ' เป็น ' + b.wait + ' ชั่วโมง'); if (a.txt !== b.txt) L.push(P + 'ใส่เรื่องสั่งการในอีเมล: ' + (b.txt ? 'เปิด' : 'ปิด'));
+  OTOP.forEach(function (t) { const x = a.ntf[t[0]], y = b.ntf[t[0]], q = P + 'แจ้งเตือน "' + t[1] + '": '; if (x.on !== y.on) L.push(q + (y.on ? 'เปิด' : 'ปิด')); if (x.days !== y.days) L.push(q + 'ล่วงหน้า ' + x.days + ' เป็น ' + y.days + ' วัน'); if (x.onday !== y.onday) L.push(q + (y.onday ? 'เตือน' : 'ไม่เตือน') + 'ในวันครบกำหนด'); if (x.every !== y.every) L.push(q + 'เตือนซ้ำทุก ' + x.every + ' เป็น ' + y.every + ' วัน'); if (x.wd !== y.wd) L.push(q + 'ส่งวัน' + DOW[x.wd] + ' เป็นวัน' + DOW[y.wd]); if (!eq_(x.to.slice().sort(), y.to.slice().sort())) L.push(q + 'ส่งถึง ' + (toText_(y) || 'ไม่มีผู้รับ')); });
+  return L;
+}
+
+/* ---------- อีเมลที่รอส่ง: รอก่อนส่งตามที่ตั้งไว้ เผื่อแก้ไข ส่งตามข้อมูลล่าสุดตอนส่ง ----------
+   HQ:<รหัสประชุม> = เลื่อน/เปลี่ยนเวลา สถานที่ และได้รับสรุป   OQ:<รหัสประชุม> = สั่งการใหม่ และเรียบร้อยแล้ว */
+const HQ = 'HQ:', OQ = 'OQ:', HOUR = 3600000;
+function heldKey_(x) { return [when_(x), x.time, x.place].join('|'); }
+function hold_(res) {
+  const x = res.rec, had = JSON.parse(prop_(HQ + x.id) || 'null'); if (!res.chg || (!res.ev && !had)) return false;
+  if (!res.cfg.wait) { if (res.ev) notify_(res.ev, x, res.cfg); return false; }
+  const q = had || { k: {} }; if (res.ev && q.k[res.ev] === undefined) q.k[res.ev] = res.old; q.t = Date.now(); setProp_(HQ + x.id, JSON.stringify(q)); return true;
+}
+// L = [[ข้อ, เรื่อง ('' = แค่แก้ไข), รหัสประชุมเดิม]]  คืน { ask, now } now = ต้องส่งทันที (ทำนอก lock)
+function ordHold_(L, D) {
+  const cfg = D.cfg.ord, now = L.filter(function (a) { return a[1] && !cfg.wait; }); if (!cfg.wait) return { D: D, now: now }; const Q = {}, get = function (m) { return (Q[m] = Q[m] || JSON.parse(prop_(OQ + m) || '{"i":{}}')); }; let ask = '';
+  L.forEach(function (a) { const o = a[0], from = a[2] || o.m, k = get(from).i[o.id] || a[1]; if (!k) return; if (from !== o.m) delete get(from).i[o.id]; const q = get(o.m); q.i[o.id] = k; q.t = Date.now(); ask = o.m; });
+  if (ask) Object.keys(Q).forEach(function (m) { if (Object.keys(Q[m].i).length) setProp_(OQ + m, JSON.stringify(Q[m])); else PropertiesService.getScriptProperties().deleteProperty(OQ + m); });
+  return { D: D, ask: ask, now: [] };
+}
+function heldOf_(x, q, cfg) { return ['move', 'got'].filter(function (k) { const n = cfg.ntf[k]; return q.k[k] !== undefined && n.on && n.to.length && (k === 'got' ? x.sum === 'got' : heldKey_(x) !== q.k[k]); }); }
+function ordHeldOf_(D, m, q, k) { const c = D.cfg.ord, n = c.ntf[k]; return !n.on || !n.to.length ? [] : liveOrds_(D).filter(function (o) { return o.m === m && q.i[o.id] === k && ordMine_(o, c) && (k !== 'odone' || o.s === OS_DONE); }); }
+function held_(D) {
+  const P = PropertiesService.getScriptProperties().getProperties(), out = [];
+  D.recs.forEach(function (x) {
+    if (x.del || !x.id) return; const h = P[HQ + x.id] && JSON.parse(P[HQ + x.id]), o = P[OQ + x.id] && JSON.parse(P[OQ + x.id]);
+    if (h) { const k = heldOf_(x, h, D.cfg); if (k.length) out.push({ t: 'm', id: x.id, at: h.t + D.cfg.wait * HOUR, k: k }); }
+    if (o) { const a = ordHeldOf_(D, x.id, o, 'onew').length, b = ordHeldOf_(D, x.id, o, 'odone').length; if (a + b) out.push({ t: 'o', id: x.id, at: o.t + D.cfg.ord.wait * HOUR, a: a, b: b }); }
+  });
+  return out;
+}
+// key = ส่งรายการนั้นเลย  ไม่ใส่ = ส่งเฉพาะที่ครบเวลา
+function heldMails_(key) {
+  const P = PropertiesService.getScriptProperties(), D = load_(), now = Date.now(); let n = 0;
+  const all = lock_(function () { const o = P.getProperties(), out = []; Object.keys(o).forEach(function (k) { const h = k.indexOf(HQ) === 0; if (!h && k.indexOf(OQ) !== 0) return; const q = JSON.parse(o[k]); if (key ? k !== key : q.t + (h ? D.cfg.wait : D.cfg.ord.wait) * HOUR > now) return; P.deleteProperty(k); out.push([h, k.slice(3), q]); }); return out; });
+  all.forEach(function (a) {
+    if (a[0]) { const x = D.recs.filter(function (z) { return z.id === a[1] && !z.del; })[0]; if (x) heldOf_(x, a[2], D.cfg).forEach(function (k) { notify_(k, x, D.cfg); n++; }); return; }
+    ['onew', 'odone'].forEach(function (k) { const L = ordHeldOf_(D, a[1], a[2], k); if (L.length) { deliverO_(k, L, D.cfg, k + '|' + now + '|' + a[1]); n++; } });
+  });
+  if (all.length) bump_(); return n;
+}
+
+/* ---------- อีเมลของสั่งการ ---------- */
+function ordMine_(o, c) { return units_(o.u).some(function (v) { return c.watch.indexOf(c.units.indexOf(v) >= 0 ? v : '*') >= 0; }); }      // เตือนเฉพาะข้อของหน่วยที่เลือก
+// อีเมลตามกำหนดตั้งแต่วันนี้ไป 1 รายการ = 1 เรื่องของ 1 วัน
+function ordPlan_(D, c, only) {
+  const t = today_(), R = {}, N = c.ntf, A = liveOrds_(D).filter(function (o) { return o.s === OS_WAIT && ordMine_(o, c); }), put = function (d, k, o, left) { if (d < t || (only && d !== only)) return; const q = [d, k, left].join('|'); (R[q] = R[q] || { day: d, k: k, left: left, L: [] }).L.push(o); }, gap = function (a, b) { return Math.round((utc_(b) - utc_(a)) / 86400000); };
+  A.forEach(function (o) {
+    if (!o.du) return; if (N.odue.on) { if (N.odue.days) put(addDays_(o.du, -N.odue.days), 'odue', o, N.odue.days); if (N.odue.onday || !N.odue.days) put(o.du, 'odue', o, 0); }
+    if (N.olate.on) { const g = gap(addDays_(o.du, 1), t); put(addDays_(o.du, 1 + (g > 0 ? Math.ceil(g / N.olate.every) * N.olate.every : 0)), 'olate', o, 0); }
+  });
+  if (N.osum.on) { let d = t; while (utc_(d).getUTCDay() !== N.osum.wd) d = addDays_(d, 1); A.forEach(function (o) { put(d, 'osum', o, 0); }); }
+  return Object.keys(R).map(function (q) { return R[q]; }).filter(function (p) { return N[p.k].to.length; }).sort(function (a, b) { return a.day < b.day ? -1 : a.day > b.day ? 1 : 0; });
+}
+function ordReminders_(D) {
+  if (Number(Utilities.formatDate(new Date(), CFG.TZ, 'H')) < 7) return; const t = today_(), jobs = ordPlan_(D, D.cfg.ord, t); if (!jobs.length) return;
+  const sent = {}; tail_(TAB.mail, 400).forEach(function (r) { const a = String(r[2]).split('|'); if (a[1] === t && a[3]) a[3].split(',').forEach(function (i) { sent[[a[0], a[2], i].join('|')] = 1; }); });
+  jobs.forEach(function (p) { const L = p.L.filter(function (o) { return !sent[[p.k, p.left, o.id].join('|')] && !(p.k === 'osum' && sent['osum|0|*']); }); if (L.length) deliverO_(p.k, L, D.cfg, [p.k, t, p.left, p.k === 'osum' ? '*' : L.map(function (o) { return o.id; }).join(',')].join('|'), p.left); });
+}
+// ผู้รับแต่ละคนได้ฉบับเดียว รวมเฉพาะข้อที่เกี่ยวกับเขา  ข้อที่ไม่มีใครมีอีเมล ส่งถึง Admin แทน
+function deliverO_(k, L, cfg, key, left) {
+  let res = 'ส่งแล้ว', to = {}; const c = cfg.ord, one = composeO_(k, L, c, left).subject;
+  try {
+    const n = c.ntf[k], names = L.map(function (o) { const a = []; n.to.forEach(function (q) { if (q === 'att') o.rec.ppl.forEach(function (p) { a.push(p.n); }); else if (q === 'team') cfg.team.forEach(function (p) { a.push(p.n); }); else if (q.indexOf('p:') === 0) a.push(q.slice(2)); }); return a; });
+    const b = book2_([].concat.apply([], names).filter(function (v, i, a) { return a.indexOf(v) === i; }));
+    L.forEach(function (o, i) { let m = names[i].map(function (v) { return b.by[v]; }).filter(Boolean); if (n.to.indexOf('admin') >= 0 || !m.length) m = m.concat(b.admins); m.filter(function (v, j) { return v && m.indexOf(v) === j; }).forEach(function (v) { (to[v] = to[v] || []).push(o); }); });
+    const A = Object.keys(to); if (!A.length) res = 'ไม่มีผู้รับที่มีอีเมล'; if (MailApp.getRemainingDailyQuota() < A.length) throw new Error('โควตาอีเมลของวันนี้หมดแล้ว');
+    A.forEach(function (v) { send_([v], composeO_(k, to[v], c, left)); });
+  } catch (e) { res = 'ส่งไม่สำเร็จ: ' + (e && e.message ? e.message : e); trouble_('ส่งอีเมลไม่สำเร็จ', e); }
+  append_(TAB.mail, HEAD.mail, [at_(Date.now()), one, key, Object.keys(to).length + ' คน', res]);
+}
+function composeO_(k, L, c, left) {
+  const n = L.length, t = today_(), late = function (o) { return o.s === OS_WAIT && o.du && o.du < t; }, mt = L.every(function (o) { return o.m === L[0].m; }) ? ' จาก' + L[0].rec.name : '';
+  const W = { onew: ['มีสั่งการใหม่ ' + n + ' ข้อ' + mt, 'มีข้อสั่งการใหม่ที่เกี่ยวข้องกับท่าน', 'เข้าสู่ระบบเพื่อดูรายละเอียดและลงผลการปฏิบัติ'], odue: [(left ? 'อีก ' + left + ' วัน ' : 'วันนี้ ') + 'ครบกำหนดสั่งการ ' + n + ' ข้อ', 'ข้อสั่งการต่อไปนี้ใกล้ครบกำหนด และยังอยู่ระหว่างดำเนินการ', 'ถ้าทำเสร็จแล้ว เข้าไปเปลี่ยนสถานะเป็น "' + OS_DONE + '" จะได้ไม่มีการเตือนซ้ำ'], olate: ['เลยกำหนดสั่งการ ' + n + ' ข้อ', 'ข้อสั่งการต่อไปนี้เลยกำหนดแล้ว และยังอยู่ระหว่างดำเนินการ', 'ระบบจะเตือนซ้ำทุก ' + c.ntf.olate.every + ' วัน จนกว่าจะเปลี่ยนสถานะ'], odone: ['ดำเนินการเรียบร้อย ' + n + ' ข้อ' + mt, 'ข้อสั่งการต่อไปนี้ดำเนินการเรียบร้อยแล้ว', ''], osum: ['สรุปสั่งการที่ยังค้าง ' + n + ' ข้อ', 'รายการที่ยังอยู่ระหว่างดำเนินการ เลยกำหนดแล้ว ' + L.filter(late).length + ' ข้อ', ''] }[k];
+  const foot = 'อีเมลนี้ส่งอัตโนมัติจากระบบบันทึกการประชุม ฝูง.602 ไม่ต้องตอบกลับ', no = c.txt ? '' : 'อีเมลนี้ไม่มีเนื้อเรื่องสั่งการ ต้องเข้าสู่ระบบเพื่อเปิดดู', P = 'margin:0 0 12px;', td = 'padding:2px 14px 2px 0;vertical-align:top;';
+  const rows = L.map(function (o) { return { h: o.rec.name + ' ข้อ ' + o.no, r: [['เรื่องสั่งการ', c.txt ? o.x : ''], ['ผู้สั่งการ', o.c], ['ผู้ปฏิบัติ', o.u], ['สถานะ', o.s], ['กำหนดเสร็จ', o.du ? th_(o.du) + (late(o) ? ' (เลยกำหนด)' : '') : '', late(o)], ['ผลการปฏิบัติ', c.txt ? o.r : '']].filter(function (q) { return q[1]; }) }; });
+  const html = '<div style="font-family:Tahoma,Arial,sans-serif;font-size:15px;line-height:1.6;color:#0b1f38;max-width:560px;border:1px solid #cfc5b0;border-top:4px solid #bd9148;padding:18px"><p style="' + P + '">เรียน ผู้เกี่ยวข้อง</p><p style="' + P + '">' + esc_(W[1]) + '</p><table style="border-collapse:collapse;width:100%;border-bottom:1px solid #cfc5b0;margin:0 0 12px">' + rows.map(function (q) { return '<tr><td colspan="2" style="padding:10px 0 2px;border-top:1px solid #cfc5b0;font-weight:bold">' + esc_(q.h) + '</td></tr>' + q.r.map(function (z) { return '<tr><td style="' + td + 'color:#434d5a;white-space:nowrap">' + z[0] + '</td><td style="' + td + (z[2] ? 'color:#a3231b' : '') + '">' + esc_(z[1]).replace(/\n/g, '<br>') + '</td></tr>'; }).join('') + '<tr><td colspan="2" style="height:8px"></td></tr>'; }).join('') + '</table>' + [no, W[2]].filter(Boolean).map(function (q) { return '<p style="' + P + '">' + esc_(q) + '</p>'; }).join('') + '<p style="margin:0 0 14px"><a href="' + CFG.HUB + '" style="display:inline-block;background:#0f2a4a;color:#ffffff;text-decoration:none;padding:10px 18px;font-weight:bold">เปิดระบบ OPS 602</a></p><p style="margin:0;font-size:13px;color:#434d5a">' + foot + '</p></div>';
+  return { subject: '[OPS 602] ' + W[0], html: html, text: ['เรียน ผู้เกี่ยวข้อง', '', W[1]].concat([].concat.apply([], rows.map(function (q) { return ['', q.h].concat(q.r.map(function (z) { return z[0] + ': ' + z[1]; })); })), ['', no, W[2], '', 'เปิดระบบ OPS 602: ' + CFG.HUB, foot]).join('\n') };
+}
+function ordSample_(k, D, c) {
+  const t = today_(), A = liveOrds_(D).filter(function (o) { return ordMine_(o, c); }), late = function (o) { return o.s === OS_WAIT && o.du && o.du < t; }, pick = { onew: A.slice(-2), odue: A.filter(function (o) { return o.s === OS_WAIT && o.du >= t; }).slice(0, 1), olate: A.filter(late).slice(0, 3), odone: A.filter(function (o) { return o.s === OS_DONE; }).slice(-1), osum: A.filter(function (o) { return o.s === OS_WAIT; }).slice(0, 5) }[k] || [];
+  const L = pick.length ? pick : [{ m: '-', no: 1, c: 'ผบ.บน.6', x: 'ตัวอย่างเรื่องสั่งการ', u: OUNITS[0], s: k === 'odone' ? OS_DONE : OS_WAIT, du: k === 'olate' ? addDays_(t, -1) : addDays_(t, c.ntf.odue.days), r: k === 'odone' ? 'ตัวอย่างผลการปฏิบัติ' : '', rec: { name: 'ประชุม (ตัวอย่าง)' } }], m = composeO_(k, L, c, c.ntf.odue.days);
+  return { to: toText_(c.ntf[k]) || 'ยังไม่ได้เลือกผู้รับ', subject: m.subject, html: m.html };
 }
 
 /* =========================== ติดตั้ง =========================== */
