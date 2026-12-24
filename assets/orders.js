@@ -9,6 +9,7 @@ const CSS=`:host{--bg:light-dark(#f6f1e7,#0b1524);--panel:light-dark(#fff,#111f3
 h1,h2,p,ul{margin:0}button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .w{max-width:1120px;margin:auto;padding-inline:16px}.btn{min-height:44px;padding:0 14px;border-radius:5px;border:1px solid var(--line);background:var(--panel);font-weight:500}.btn:hover{border-color:var(--gold)}.btn.solid,.seg [aria-pressed=true]{background:var(--sel);color:var(--selt);border-color:var(--sel)}.btn.red{color:var(--bad)}
 input,select,textarea{width:100%;min-height:46px;padding:8px 12px;border:1px solid var(--line);border-radius:5px;background:var(--bg);font-size:16px}label{font-weight:500}small{color:var(--muted);font-size:14.5px}
+::placeholder{color:var(--muted);opacity:.85}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 

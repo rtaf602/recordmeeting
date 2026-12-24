@@ -37,6 +37,10 @@ function go(v){if(v=='set'&&s.role!='Admin')v='sys';if(v=='set')s.base??=JSON.st
 let was='m';const hasOrd=()=>!!s.cfg?.ord,press=k=>{for(const[i,v]of[['nv1','m'],['nv2','o'],['nvv','v']])$(i).setAttribute('aria-pressed',v==k)};
 function page(v,id){if(v=='o'&&!hasOrd())v='m';if(v!='v')was=v;s.tab=v;press(v);$('mainv').hidden=v!='m';$('ov').hidden=v!='o';$('verv').hidden=v!='v';if(v=='o')window.ORD.show(id)}
 function tab(v,id){if(s.view=='set'){if(stay())return;s.tab=v;go('sys')}page(v,id);scrollTo(0,0)}
+// ธีม: เริ่มต้นตามเครื่อง กดแล้วจำไว้ในเบราว์เซอร์นี้
+const TK='rtaf602-recordmeeting:theme',osD=matchMedia('(prefers-color-scheme:dark)'),dark=()=>{const t=document.documentElement.dataset.theme;return t?t=='dark':osD.matches};
+function themeUI(){const d=dark(),t=d?'ธีมสว่าง':'ธีมมืด';document.documentElement.classList.toggle('dk',d);$('thm').lastElementChild.textContent=t;$('thm').title='เปลี่ยนเป็น'+t}
+$('thm').onclick=()=>{const t=dark()?'light':'dark';document.documentElement.dataset.theme=t;try{localStorage.setItem(TK,t)}catch(e){/* จำได้จนปิดหน้า */}themeUI()};osD.addEventListener('change',themeUI);themeUI();
 $('nv1').onclick=()=>tab('m');$('nv2').onclick=()=>tab('o');$('nvv').onclick=()=>tab('v');$('vback').onclick=()=>tab(was);
 function toast(m){$('toast').firstElementChild.textContent=m;$('toast').lastElementChild.hidden=true;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,6000)}
 
